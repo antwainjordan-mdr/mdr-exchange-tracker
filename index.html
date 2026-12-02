@@ -7,7 +7,7 @@
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MDR Exchange Tracker</title>
-<meta name="version" content="1.5.0">
+<meta name="version" content="1.5.2">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -1444,8 +1444,8 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.5.0';
-const BUILD_DATE = '2026-11-20';
+const VERSION = '1.5.2';
+const BUILD_DATE = '2026-12-02';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
 // Shown as v + VERSION, with the full version + build date in the title tooltip.
@@ -1459,6 +1459,20 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.5.2',
+    date:'Dec 2, 2026',
+    items:[
+      "Bug fix: when 2 or more patients shared the same tracking/reference number on one job (e.g. twins on the same shipment), the app showed them as separate, duplicate-looking rows instead of recognizing them as one combined record. The automatic \"⧉ Find Duplicates\" grouping now uses the same matching rule everywhere (same job, and either a matching Patient ID/name or an overlapping reference), so these are now caught and offered for merge like any other duplicate. When merged, if both patients have a real, different Patient ID, they're combined into one comma-separated value (e.g. \"18378, 18461\") instead of one being silently dropped. Opening a combined record's patient page in Brightree now opens the first listed patient. A later daily CSV import for just one of those patients will still correctly match the combined record.",
+    ],
+  },
+  {
+    version:'1.5.1',
+    date:'Dec 2, 2026',
+    items:[
+      "Bug fix: merging two duplicate records (⧉ Find Duplicates, or the review popup after Add Record) could silently drop a piece's SGI-reported qty to blank. Root cause: when both records had a piece with the same name/type, the merge kept only the keeper's copy and threw away the other one entirely — if the keeper's copy had never been checked in, whatever the other copy's SGI-reported qty was (even a manually-added 5) vanished. The keeper's piece still wins on everything that locks/identifies it (fromSource, expected qty, type); the SGI-reported side (received qty, checked, serial #, Memory Download) now merges in instead. If both copies actually had a different reported qty, neither is guessed — the keeper's is kept and a note is added to MDR Notes flagging the conflict so it's visible, not hidden.",
+    ],
+  },
   {
     version:'1.5.0',
     date:'Nov 20, 2026',
@@ -2466,10 +2480,17 @@ function loadDaily(text, preRows){
   function refTokens(s){
     return new Set((s||'').toLowerCase().split(/[\s,;|\/]+/).map(t=>normIdStr(t)).filter(Boolean));
   }
+  // A patientId field is normally a single ID, but mergeDuplicateRecords() can
+  // combine two different patients sharing one job into a single comma-joined
+  // string (e.g. "18378, 18461") — split it back out for comparison so a later
+  // CSV row for just ONE of those patients still matches the combined record.
+  function splitIdList(s){
+    return String(s==null?'':s).split(',').map(t=>normIdStr(t)).filter(Boolean);
+  }
   // Same patient? IDs decide when both present; otherwise fall back to name.
   function patientMatch(aName,aId,bName,bId){
-    const idA=normIdStr(aId), idB=normIdStr(bId);
-    if(idA && idB) return idA===idB;
+    const idsA=splitIdList(aId), idsB=splitIdList(bId);
+    if(idsA.length && idsB.length) return idsA.some(a=>idsB.includes(a));
     const nA=normName(aName), nB=normName(bName);
     // "Unknown" is SGI's own required-field placeholder (and also what a genuinely
     // blank patient name round-trips to through SharePoint's Title fallback — see
@@ -2999,17 +3020,38 @@ function dupGroupKey(r){
   const pid=normIdStr(r.patientId);
   return (pid||normName(r.patientName))+'||'+job;
 }
-// Returns an array of groups (each an array of 2+ records) found within `recs`.
+// 1.5.2 (bug fix): this used to group ONLY on an exact pid-or-name key, which missed
+// the real-world case of two or more PATIENTS sharing one job (e.g. twins on the same
+// PUEX/shipment) — each has its own real, different Patient ID, so the exact-key
+// grouping put them in separate buckets and the automatic "⧉ N records" merge badge
+// never showed, even though the manual "⧉ Find Duplicates" scan (scanJobDuplicates)
+// already catches this exact pair via its broader same-job + (patientMatch OR
+// refOverlap) test. Rebuilt on that same, already-approved test instead of
+// dupGroupKey's stricter one, via union-find so any chain of pairwise matches on the
+// same job collapses into one group — still just offers the merge button; nothing
+// merges without a click (mergeDuplicatesFor/approveDupPair).
 function findDuplicateGroups(recs){
-  const map=new Map();
-  recs.forEach(r=>{
-    const k=dupGroupKey(r);
-    if(!k) return;
-    if(!map.has(k)) map.set(k,[]);
-    map.get(k).push(r);
-  });
+  const n=recs.length;
+  const parent=recs.map((_,i)=>i);
+  function find(x){ while(parent[x]!==x){ parent[x]=parent[parent[x]]; x=parent[x]; } return x; }
+  function union(a,b){ const ra=find(a), rb=find(b); if(ra!==rb) parent[ra]=rb; }
+  for(let i=0;i<n;i++){
+    const a=recs[i];
+    const jobA=normIdStr(a.jobNum);
+    if(!jobA) continue;
+    const refA=refTokens(a.soIds);
+    for(let j=i+1;j<n;j++){
+      const b=recs[j];
+      if(normIdStr(b.jobNum)!==jobA) continue;
+      const byPatient=patientMatch(a.patientName,a.patientId,b.patientName,b.patientId);
+      const byRef=refOverlap(refA,refTokens(b.soIds));
+      if(byPatient||byRef) union(i,j);
+    }
+  }
+  const groupsMap=new Map();
+  recs.forEach((r,i)=>{ const root=find(i); if(!groupsMap.has(root)) groupsMap.set(root,[]); groupsMap.get(root).push(r); });
   const groups=[];
-  map.forEach(arr=>{ if(arr.length>1) groups.push(arr); });
+  groupsMap.forEach(arr=>{ if(arr.length>1) groups.push(arr); });
   return groups;
 }
 // recId -> {count, otherIds} for every record that's part of a duplicate group, so a
@@ -3024,8 +3066,38 @@ function dupMembershipMap(recs){
 }
 function pieceMatchKey(p){ return (p.type||'')+'|'+String(p.name||'').trim().toLowerCase(); }
 
+// 1.5.1 (bug fix): unioning two piece lists by pieceMatchKey used to just drop the
+// "other" side's piece entirely on a key clash — silently losing whatever SGI had
+// reported on it (receivedQty/checked) whenever the keeper's own copy of that same
+// piece had never been checked in. That's exactly what happened merging two
+// duplicate records where only one side's manually-added piece had a reported qty
+// (it read as 5 before the merge, blank after). The keeper's piece still wins on
+// everything that identifies/locks it (fromSource, expectedQty, type) — only the
+// SGI-reported side now merges in instead of disappearing. A genuine conflict
+// (both sides reported a different, non-blank qty) is never silently guessed —
+// it's left as the keeper's value with a note added so it's visible, not hidden.
+function unionPiecesKeeperWins(keeperList, otherList, rec){
+  const list=(keeperList||[]).slice();
+  const byKey=new Map(list.map(p=>[pieceMatchKey(p),p]));
+  (otherList||[]).forEach(p=>{
+    const k=pieceMatchKey(p);
+    const kp=byKey.get(k);
+    if(!kp){ list.push(p); byKey.set(k,p); return; }
+    if(kp.receivedQty===null||kp.receivedQty===undefined){
+      kp.receivedQty=p.receivedQty;
+    } else if(p.receivedQty!==null && p.receivedQty!==undefined && kp.receivedQty!==p.receivedQty && rec){
+      appendMdrNote(rec, `Merge conflict on "${kp.name}": kept ${kp.receivedQty} reported, also saw ${p.receivedQty} reported on the merged-in duplicate — please verify with SGI.`);
+    }
+    if(p.checked) kp.checked=true;
+    if(!kp.serialNum && p.serialNum) kp.serialNum=p.serialNum;
+    if(p.memoryDownload) kp.memoryDownload=true;
+  });
+  return list;
+}
+
 // Merges `otherIds` into `keeperId`: pieces and resolvedPieces are unioned (keeper's own
-// pieces win on a name/type clash), notes are concatenated when they differ, reference
+// pieces win on a name/type clash; the SGI-reported side of a clashing piece now merges
+// in too — see unionPiecesKeeperWins), notes are concatenated when they differ, reference
 // numbers are combined, then every other record is permanently deleted — locally and on
 // SharePoint via the app's existing delete path. This is a real, irreversible delete; see
 // the Completed Tab Fixes & Questions doc, Q3/Q4 answer, before wiring up a new caller.
@@ -3043,9 +3115,9 @@ function mergeDuplicateRecords(keeperId, otherIds){
     if(other.mdrNotes && other.mdrNotes.trim() && other.mdrNotes.trim()!==(keeper.mdrNotes||'').trim()){
       keeper.mdrNotes=[keeper.mdrNotes,other.mdrNotes].filter(Boolean).join(' | ');
     }
-    // SGI pieces: union (keeper's own piece wins on a name/type clash).
-    const haveKeys=new Set((keeper.pieces||[]).map(pieceMatchKey));
-    (other.pieces||[]).forEach(p=>{ if(!haveKeys.has(pieceMatchKey(p))){ keeper.pieces=(keeper.pieces||[]).concat([p]); haveKeys.add(pieceMatchKey(p)); } });
+    // SGI pieces: union (keeper's own piece wins on a name/type clash; see
+    // unionPiecesKeeperWins for how a clash's SGI-reported qty is preserved).
+    keeper.pieces = unionPiecesKeeperWins(keeper.pieces, other.pieces, keeper);
     // 1.4.18 — MDR wins. A Confirmed/Void record's MDR side is final: if the keeper
     // isn't Confirmed/Void but this one is, its status and MDR lines replace the
     // keeper's. If both are, every MDR line is kept (the keeper's copy of an item/type
@@ -3057,15 +3129,25 @@ function mergeDuplicateRecords(keeperId, otherIds){
       keeper.resolvedPieces=(other.resolvedPieces||[]).slice();
       keeper.matchReasons=(other.matchReasons||[]).slice();
     } else {
-      const haveRKeys=new Set((keeper.resolvedPieces||[]).map(pieceMatchKey));
-      (other.resolvedPieces||[]).forEach(p=>{ if(!haveRKeys.has(pieceMatchKey(p))){ keeper.resolvedPieces=(keeper.resolvedPieces||[]).concat([p]); haveRKeys.add(pieceMatchKey(p)); } });
+      keeper.resolvedPieces = unionPiecesKeeperWins(keeper.resolvedPieces, other.resolvedPieces, keeper);
     }
     if(other.jobClosed) keeper.jobClosed=true;
     if(!keeper.dateReturned && other.dateReturned) keeper.dateReturned=other.dateReturned;
     if((other.pendingResolved||[]).length) keeper.pendingResolved=(keeper.pendingResolved||[]).concat(other.pendingResolved);
     // Fill anything the keeper is missing (never overwrite).
     if(blankName(keeper.patientName) && !blankName(other.patientName)) keeper.patientName=other.patientName;
-    ['patientId','entryId','pickupDate','shippedBy'].forEach(f=>{ if(!keeper[f] && other[f]) keeper[f]=other[f]; });
+    // 1.5.2 (bug fix): two or more PATIENTS can share one job (e.g. twins on the same
+    // PUEX/shipment) — each has its own real, different Patient ID. Merging used to
+    // silently drop the other record's Patient ID the moment the keeper already had
+    // one, even when they didn't match. Now, if both sides have a real, different PID,
+    // they combine as a comma-separated list instead of one being thrown away.
+    if(other.patientId && keeper.patientId && normIdStr(other.patientId)!==normIdStr(keeper.patientId)){
+      const ids=[...new Set([keeper.patientId,other.patientId].flatMap(v=>String(v).split(/\s*,\s*/)).map(v=>v.trim()).filter(Boolean))];
+      keeper.patientId=ids.join(', ');
+    } else if(!keeper.patientId && other.patientId){
+      keeper.patientId=other.patientId;
+    }
+    ['entryId','pickupDate','shippedBy'].forEach(f=>{ if(!keeper[f] && other[f]) keeper[f]=other[f]; });
     if(!keeper.dropOffBy && keeper.pickupDate) keeper.dropOffBy=computeLateBy(keeper.pickupDate);
     keeper.locked=Object.assign({}, other.locked||{}, keeper.locked||{});
     // References: combined with no repeats (the old substring check could add repeats).
@@ -3234,9 +3316,15 @@ function loadConfirmedVoid(text, preRows){
   function refTokens(s){
     return new Set((s||'').toLowerCase().split(/[\s,;|\/]+/).map(t=>normIdStr(t)).filter(Boolean));
   }
+  // See splitIdList() above (other scope) — patientId can be a merged, comma-
+  // joined value, so split both sides before comparing instead of a straight
+  // string equality check.
+  function splitIdList(s){
+    return String(s==null?'':s).split(',').map(t=>normIdStr(t)).filter(Boolean);
+  }
   function patientMatch(aName,aId,bName,bId){
-    const idA=normIdStr(aId), idB=normIdStr(bId);
-    if(idA && idB) return idA===idB;
+    const idsA=splitIdList(aId), idsB=splitIdList(bId);
+    if(idsA.length && idsB.length) return idsA.some(a=>idsB.includes(a));
     const nA=normName(aName), nB=normName(bName);
     // "Unknown" is SGI's own required-field placeholder (and also what a genuinely
     // blank patient name round-trips to through SharePoint's Title fallback — see
@@ -4264,7 +4352,9 @@ const BT_PATIENT_URLS={
 };
 function openPatientBT(pid,page){
   if(!isMDR()) return;
-  pid=String(pid||'').trim().replace(/\.0+$/,'');
+  // 1.5.2: a record covering multiple patients (merged duplicates, same job) stores
+  // Patient ID as a comma-separated list — open the first one's orders page.
+  pid=String(pid||'').split(',')[0].trim().replace(/\.0+$/,'');
   if(!pid) return;
   window.postMessage({ __xmdrOpenPatient:true, pid, page, url:BT_PATIENT_URLS[page]||BT_PATIENT_URLS.orders }, '*');
 }

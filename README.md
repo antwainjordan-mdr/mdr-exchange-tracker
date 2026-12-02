@@ -1,6 +1,6 @@
 # MDR Exchange Tracker
 
-**Version:** `1.5.0` (November 20, 2026)
+**Version:** `1.5.2` (December 2, 2026)
 **Owner:** Antwain Jordan, Medical Resources Inc. (MDR)
 **Live site:** https://antwainjordan-mdr.github.io/mdr-exchange-tracker/
 
@@ -213,6 +213,14 @@ There's no "unlimited length" toggle to look for — that setting only exists fo
 - App registration redirect URI must be listed under the **Single-page application** platform (it already is): `https://antwainjordan-mdr.github.io/mdr-exchange-tracker/`
 - Delegated permissions needed: `User.Read`, `Sites.ReadWrite.All` (admin consent already granted, including for SGI). `offline_access` is requested at sign-in and needs no extra consent step.
 - **Implicit grant** (access tokens / ID tokens) is no longer used by the app. Leave it enabled until MDR and an SGI guest account have both signed in on this build, then uncheck both boxes under Authentication.
+
+## Changes in `1.5.2`
+
+- Bug fix: when 2 or more patients shared the same tracking/reference number on one job (e.g. twins on the same shipment), the app showed them as separate, duplicate-looking rows instead of recognizing them as one combined record. The automatic "⧉ Find Duplicates" grouping now uses the same matching rule everywhere (same job, and either a matching Patient ID/name or an overlapping reference), so these are now caught and offered for merge like any other duplicate. When merged, if both patients have a real, different Patient ID, they're combined into one comma-separated value (e.g. "18378, 18461") instead of one being silently dropped. Opening a combined record's patient page in Brightree now opens the first listed patient. A later daily CSV import for just one of those patients will still correctly match the combined record.
+
+## Changes in `1.5.1`
+
+- Bug fix: merging two duplicate records (⧉ Find Duplicates, or the review popup after Add Record) could silently drop a piece's SGI-reported qty to blank. Root cause: when both records had a piece with the same name/type, the merge kept only the keeper's copy and threw away the other one entirely — if the keeper's copy had never been checked in, whatever the other copy's SGI-reported qty was (even a manually-added 5) vanished. The keeper's piece still wins on everything that locks/identifies it (fromSource, expected qty, type); the SGI-reported side (received qty, checked, serial #, Memory Download) now merges in instead. If both copies actually had a different reported qty, neither is guessed — the keeper's is kept and a note is added to MDR Notes flagging the conflict so it's visible, not hidden.
 
 ## Changes in `1.5.0`
 
