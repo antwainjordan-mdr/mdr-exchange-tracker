@@ -7,7 +7,7 @@
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MDR Exchange Tracker</title>
-<meta name="version" content="1.5.2">
+<meta name="version" content="1.5.3">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -1444,8 +1444,8 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.5.2';
-const BUILD_DATE = '2026-12-02';
+const VERSION = '1.5.3';
+const BUILD_DATE = '2026-12-03';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
 // Shown as v + VERSION, with the full version + build date in the title tooltip.
@@ -1459,6 +1459,13 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.5.3',
+    date:'Dec 3, 2026',
+    items:[
+      "Bug fix: the Activity Log popup (either the per-record Log button or the App Activity Log) could get cut off by the bottom of the window when you clicked \"Load more\" to see older entries. The popup already repositions itself to stay on-screen when it first opens, but it wasn't re-checking its position after it grew from loading more entries — so a popup opened low on the screen just kept extending past the bottom edge the more you expanded it. It now re-checks and re-positions itself every time more entries are loaded.",
+    ],
+  },
   {
     version:'1.5.2',
     date:'Dec 2, 2026',
@@ -6213,6 +6220,10 @@ function renderAppAuditLog(){
     <button class="audit-btn" onclick="appAuditPage++;renderAppAuditLog()" style="width:100%;justify-content:center;">
       Load more (${appAuditAllItems.length-shown.length} remaining)
     </button></div>`:'');
+  // 1.5.3: same re-clamp as renderAuditVersions — "Load more" grows this popup's
+  // content without re-measuring position, so it could grow past the bottom of the
+  // window instead of re-clamping.
+  repositionPopup(document.getElementById('appAuditPopup'));
 }
 
 function closeAppAuditLog(){
@@ -6341,6 +6352,11 @@ function renderAuditVersions(versions, body, startPage){
     <button class="audit-btn" onclick="renderAuditVersions(document.getElementById('auditPopup')._versions,document.getElementById('auditBody'),${startPage+1})" style="width:100%;justify-content:center;">
       Load more (${entries.length-shown.length} remaining)
     </button></div>`:'');
+  // 1.5.3: "Load more" grows the popup's content (more entries = taller box), but this
+  // function runs again on every click without re-measuring position — so a popup
+  // opened low on the screen just kept growing downward past the bottom of the window
+  // instead of re-clamping. Re-clamp every time this renders, not just on first open.
+  repositionPopup(document.getElementById('auditPopup'));
 }
 
 function closeAuditPopup(){

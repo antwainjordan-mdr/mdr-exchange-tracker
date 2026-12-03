@@ -1,6 +1,6 @@
 # MDR Exchange Tracker
 
-**Version:** `1.5.2` (December 2, 2026)
+**Version:** `1.5.3` (December 3, 2026)
 **Owner:** Antwain Jordan, Medical Resources Inc. (MDR)
 **Live site:** https://antwainjordan-mdr.github.io/mdr-exchange-tracker/
 
@@ -213,6 +213,10 @@ There's no "unlimited length" toggle to look for — that setting only exists fo
 - App registration redirect URI must be listed under the **Single-page application** platform (it already is): `https://antwainjordan-mdr.github.io/mdr-exchange-tracker/`
 - Delegated permissions needed: `User.Read`, `Sites.ReadWrite.All` (admin consent already granted, including for SGI). `offline_access` is requested at sign-in and needs no extra consent step.
 - **Implicit grant** (access tokens / ID tokens) is no longer used by the app. Leave it enabled until MDR and an SGI guest account have both signed in on this build, then uncheck both boxes under Authentication.
+
+## Changes in `1.5.3`
+
+- Bug fix: the Activity Log popup (either the per-record Log button or the App Activity Log) could get cut off by the bottom of the window when you clicked "Load more" to see older entries. It already repositions itself to stay on-screen when it first opens, but wasn't re-checking its position after it grew from loading more entries — so a popup opened low on the screen just kept extending past the bottom edge the more you expanded it. It now re-checks and re-positions itself every time more entries are loaded.
 
 ## Changes in `1.5.2`
 
