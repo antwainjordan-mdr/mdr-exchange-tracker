@@ -1,6 +1,6 @@
 # MDR Exchange Tracker
 
-**Version:** `1.5.3` (December 3, 2026)
+**Version:** `1.5.4` (December 12, 2026)
 **Owner:** Antwain Jordan, Medical Resources Inc. (MDR)
 **Live site:** https://antwainjordan-mdr.github.io/mdr-exchange-tracker/
 
@@ -213,6 +213,10 @@ There's no "unlimited length" toggle to look for — that setting only exists fo
 - App registration redirect URI must be listed under the **Single-page application** platform (it already is): `https://antwainjordan-mdr.github.io/mdr-exchange-tracker/`
 - Delegated permissions needed: `User.Read`, `Sites.ReadWrite.All` (admin consent already granted, including for SGI). `offline_access` is requested at sign-in and needs no extra consent step.
 - **Implicit grant** (access tokens / ID tokens) is no longer used by the app. Leave it enabled until MDR and an SGI guest account have both signed in on this build, then uncheck both boxes under Authentication.
+
+## Changes in `1.5.4`
+
+- Bug fix: jobs for an unidentified patient (blank Patient Name, or "Unknown", with no Patient ID yet) could duplicate — then triplicate — every time the daily or Confirmed/Void CSV was loaded, as long as that job stayed open and kept reappearing in the export. Root cause: matching an incoming row onto an existing record requires a real name or Patient ID to compare on, on purpose — so two different unidentified patients who happen to share a reused Job # or reference number never get wrongly merged together. But that same rule meant the exact same unidentified shipment could never re-match its own existing record either, so every load created a brand-new one. Now, only when neither side has a real name or ID to compare, matching falls back to requiring Job # AND the reference number to both agree — strong enough that two genuinely different unidentified patients still won't merge, but the same unidentified shipment now correctly resolves onto its own record instead of duplicating.
 
 ## Changes in `1.5.3`
 

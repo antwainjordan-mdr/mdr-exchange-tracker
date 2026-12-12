@@ -7,7 +7,7 @@
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MDR Exchange Tracker</title>
-<meta name="version" content="1.5.3">
+<meta name="version" content="1.5.4">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -1444,8 +1444,8 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.5.3';
-const BUILD_DATE = '2026-12-03';
+const VERSION = '1.5.4';
+const BUILD_DATE = '2026-12-12';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
 // Shown as v + VERSION, with the full version + build date in the title tooltip.
@@ -1459,6 +1459,13 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.5.4',
+    date:'Dec 12, 2026',
+    items:[
+      "Bug fix: jobs for an unidentified patient (blank Patient Name, or \"Unknown\", with no Patient ID yet) could duplicate — then triplicate — every time the daily or Confirmed/Void CSV was loaded, as long as that job stayed open and kept reappearing in the export. Root cause: matching an incoming row onto an existing record requires a real name or Patient ID to compare on, on purpose — so two different unidentified patients who happen to share a reused Job # or reference number never get wrongly merged together. But that same rule meant the exact same unidentified shipment could never re-match its own existing record either, so every load created a brand-new one. Now, only when NEITHER side has a real name or ID to compare, matching falls back to requiring Job # AND the reference number to BOTH agree — strong enough that two genuinely different unidentified patients still won't merge, but the same unidentified shipment now correctly resolves onto its own record instead of duplicating.",
+    ],
+  },
   {
     version:'1.5.3',
     date:'Dec 3, 2026',
@@ -2541,15 +2548,38 @@ function loadDaily(text, preRows){
   // HARD SEPARATOR: if both the incoming row and the candidate carry a DIFFERENT non-blank
   // job#, they are different jobs (e.g. a rebooking) and must NOT merge — even if patient
   // and reference match. A blank job# on either side still merges (job# gets filled in).
+  // No real name (blank/"Unknown") AND no real Patient ID — nothing to identify this
+  // patient by at all.
+  function isUnidentified(name,id){
+    const n=normName(name);
+    return (!n||n==='unknown') && !splitIdList(id).length;
+  }
   function findMatch(inc){
     const incJob=normIdStr(inc.jobNum);
     for(const r of records){
-      if(!patientMatch(inc.patientName, inc.patientId, r.patientName, r.patientId)) continue;
       const exJob=normIdStr(r.jobNum);
-      // Does any identity signal say "same record"?
       const sameByRef   = refOverlap(inc.refSet, refTokens(r.soIds));
       const sameByEntry = inc.entryId && r.entryId && normIdStr(inc.entryId)===normIdStr(r.entryId);
       const sameByJob   = incJob && exJob && incJob===exJob;
+      let identityOk;
+      if(patientMatch(inc.patientName, inc.patientId, r.patientName, r.patientId)){
+        identityOk=true;
+      } else if(isUnidentified(inc.patientName, inc.patientId) && isUnidentified(r.patientName, r.patientId)){
+        // 1.5.4 (bug fix): neither side has a name or ID to compare, so patientMatch()
+        // can never pass — by design, so two genuinely DIFFERENT unidentified patients
+        // who happen to share a reused job# or reference alone never get merged. But
+        // that also meant the SAME unidentified shipment could never re-match itself on
+        // a later daily load either — every load created a brand-new duplicate record
+        // for as long as the job stayed unidentified and kept reappearing in the daily
+        // export. Fall back to requiring job# AND reference to BOTH agree (a much
+        // stronger combined signal than either check alone) so the same shipment keeps
+        // resolving onto its own record, without reopening the original merge risk.
+        identityOk = sameByJob && sameByRef;
+      } else {
+        identityOk=false;
+      }
+      if(!identityOk) continue;
+      // Does any identity signal say "same record"?
       if(!(sameByRef||sameByEntry||sameByJob)) continue;
       // Conflicting non-blank job numbers => different jobs (rebooking). Keep separate + warn.
       if(incJob && exJob && incJob!==exJob){
@@ -3379,15 +3409,30 @@ function loadConfirmedVoid(text, preRows){
   // duplicate wasn't picked stuck in Pending forever. Resolving every match is the safe
   // behavior: it never leaves a stale duplicate behind, and never un-resolves anything
   // (same "if not already marked" rule applies to each one individually).
+  // See findMatch()'s isUnidentified() (other scope, Load Daily) — same rationale.
+  function isUnidentified(name,id){
+    const n=normName(name);
+    return (!n||n==='unknown') && !splitIdList(id).length;
+  }
   function findMatches(inc){
     const incJob=normIdStr(inc.jobNum);
     const out=[];
     for(const r of records){
-      if(!patientMatch(inc.patientName, inc.patientId, r.patientName, r.patientId)) continue;
       const exJob=normIdStr(r.jobNum);
       const sameByRef   = refOverlap(inc.refSet, refTokens(r.soIds));
       const sameByEntry = inc.entryId && r.entryId && normIdStr(inc.entryId)===normIdStr(r.entryId);
       const sameByJob   = incJob && exJob && incJob===exJob;
+      let identityOk;
+      if(patientMatch(inc.patientName, inc.patientId, r.patientName, r.patientId)){
+        identityOk=true;
+      } else if(isUnidentified(inc.patientName, inc.patientId) && isUnidentified(r.patientName, r.patientId)){
+        // 1.5.4 — same fallback as Load Daily's findMatch(): neither side is identified,
+        // so require job# AND reference to both agree instead of giving up entirely.
+        identityOk = sameByJob && sameByRef;
+      } else {
+        identityOk=false;
+      }
+      if(!identityOk) continue;
       if(!(sameByRef||sameByEntry||sameByJob)) continue;
       if(incJob && exJob && incJob!==exJob){
         conflicts.push({patient:r.patientName||inc.patientName, oldJob:exJob, newJob:incJob});
