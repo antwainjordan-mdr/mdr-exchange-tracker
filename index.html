@@ -7,7 +7,7 @@
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MDR Exchange Tracker</title>
-<meta name="version" content="1.5.4">
+<meta name="version" content="1.5.5">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -1444,8 +1444,8 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.5.4';
-const BUILD_DATE = '2026-12-12';
+const VERSION = '1.5.5';
+const BUILD_DATE = '2026-12-13';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
 // Shown as v + VERSION, with the full version + build date in the title tooltip.
@@ -1459,6 +1459,14 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.5.5',
+    date:'Dec 13, 2026',
+    items:[
+      "Bug fix: a lot of jobs that finished out as Confirmed or Void were staying stuck on \"Unknown\" for Patient Name on the Completed tab, even though the Confirmed/Void file itself had the real patient name and ID on that row. Root cause: Load Daily already fills in a blank/\"Unknown\" Patient Name or Patient ID from an incoming row when it matches an existing record, but Load Confirmed/Void never did — it only filled those in for a brand-new record, not when updating an existing one. Since a job normally stops showing up in the daily file the moment it's Confirmed or Void (it's finished), that was the last chance to ever fill in a real name, so it stayed \"Unknown\" for good. Load Confirmed/Void now fills in a blank/\"Unknown\" Patient Name or blank Patient ID the same way Load Daily does, and only ever fills a blank — it never overwrites a real name or ID already on the record.",
+      "Cleanup (no behavior change): removed two old functions that nothing in the app was calling anymore (a leftover pre-1.5.0 locked-field check, and the exact-match duplicate grouping that 1.5.2 fully replaced), and corrected a few code comments that were describing how things used to work instead of how they work now. Also brought the Find Duplicates / merge-badge matching logic up to date so it recognizes a combined Patient ID (e.g. \"18378, 18461\") the same way Load Daily and Load Confirmed/Void already do — this was a 3rd, separate copy of the matching rule that hadn't gotten that update yet.",
+    ],
+  },
   {
     version:'1.5.4',
     date:'Dec 12, 2026',
@@ -2856,11 +2864,11 @@ function closeRebookModal(){
 
 // ══════════════════════════════════
 //  FIND DUPLICATES (manual scan, v1.3.1) — MDR-only tool near Pending Review.
-//  Broader than the automatic "⧉ N records · Merge" badge (dupGroupKey() below, which
-//  requires an exact PID/name match): this also catches same-Job#-different-name cases
-//  like a blank/"Unknown" manual Add Record landing on a job that already has a real
-//  name on it (see Job 3975519). Nothing merges without an explicit Approve click, and
-//  a Rejected pair is remembered so it doesn't resurface on the next scan.
+//  Since 1.5.2 this uses the exact same same-Job# + (patientMatch OR refOverlap) rule
+//  as the automatic "⧉ N records · Merge" badge (findDuplicateGroups(), below) — they
+//  used to differ (this scan was the broader one), but no longer do. Nothing merges
+//  without an explicit Approve click, and a Rejected pair is remembered so it doesn't
+//  resurface on the next scan.
 // ══════════════════════════════════
 function getDismissedDupPairs(){
   try{ return JSON.parse(localStorage.getItem('mdr_dup_dismissed')||'[]'); }catch(e){ return []; }
@@ -3011,7 +3019,14 @@ function advanceDupAddReview(){
 }
 
 // ══════════════════════════════════
-//  IDENTITY / MATCH HELPERS (shared by Load Confirmed/Void and duplicate detection)
+//  IDENTITY / MATCH HELPERS (shared by duplicate detection — scanJobDuplicates() and
+//  findDuplicateGroups() below. NOT actually shared with Load Daily or Load Confirmed/
+//  Void despite this section's old comment — each of those defines its OWN local copy
+//  of these same functions, which shadows this top-level one for code inside their
+//  closures. That's a real trap: a fix made to one copy doesn't reach the others unless
+//  made in all three on purpose. 1.5.5 brought this copy's patientMatch() up to date
+//  with the two CSV-loader copies (comma-joined Patient ID support, below) — if the
+//  loaders' copies change again, check this one too.)
 // ══════════════════════════════════
 function normName(s){
   return (s||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
@@ -3022,9 +3037,15 @@ function normIdStr(s){
 function refTokens(s){
   return new Set((s||'').toLowerCase().split(/[\s,;|\/]+/).map(t=>normIdStr(t)).filter(Boolean));
 }
+// 1.5.5: patientId can be a merged, comma-joined value (mergeDuplicateRecords combines
+// two different patients sharing one job) — split both sides before comparing instead
+// of a straight string equality check. Mirrors Load Daily/Load Confirmed Void's copy.
+function splitIdList(s){
+  return String(s==null?'':s).split(',').map(t=>normIdStr(t)).filter(Boolean);
+}
 function patientMatch(aName,aId,bName,bId){
-  const idA=normIdStr(aId), idB=normIdStr(bId);
-  if(idA && idB) return idA===idB;
+  const idsA=splitIdList(aId), idsB=splitIdList(bId);
+  if(idsA.length && idsB.length) return idsA.some(a=>idsB.includes(a));
   const nA=normName(aName), nB=normName(bName);
   // "Unknown" is SGI's own required-field placeholder (and also what a genuinely
   // blank patient name round-trips to through SharePoint's Title fallback — see
@@ -3051,21 +3072,16 @@ function pidMissing(r){
 //  DUPLICATE RECORDS (same patient + same Job #) — Completed tab AND Active view.
 //  See the "Completed Tab Fixes & Questions" doc, Q3/Q4 (confirmed: manage on both).
 // ══════════════════════════════════
-function dupGroupKey(r){
-  const job=normIdStr(r.jobNum);
-  if(!job) return null; // nothing to group on without a Job #
-  const pid=normIdStr(r.patientId);
-  return (pid||normName(r.patientName))+'||'+job;
-}
-// 1.5.2 (bug fix): this used to group ONLY on an exact pid-or-name key, which missed
-// the real-world case of two or more PATIENTS sharing one job (e.g. twins on the same
-// PUEX/shipment) — each has its own real, different Patient ID, so the exact-key
-// grouping put them in separate buckets and the automatic "⧉ N records" merge badge
-// never showed, even though the manual "⧉ Find Duplicates" scan (scanJobDuplicates)
-// already catches this exact pair via its broader same-job + (patientMatch OR
-// refOverlap) test. Rebuilt on that same, already-approved test instead of
-// dupGroupKey's stricter one, via union-find so any chain of pairwise matches on the
-// same job collapses into one group — still just offers the merge button; nothing
+// 1.5.2 (bug fix): the automatic "⧉ N records" merge badge used to group records on
+// an exact pid-or-name key (dupGroupKey, removed in 1.5.5 — grouped on normIdStr(patientId)
+// || normName(patientName), plus Job #), which missed the real-world case of two or
+// more PATIENTS sharing one job (e.g. twins on the same PUEX/shipment) — each has its
+// own real, different Patient ID, so the exact-key grouping put them in separate
+// buckets and the badge never showed, even though the manual "⧉ Find Duplicates" scan
+// (scanJobDuplicates) already catches this exact pair via its broader same-job +
+// (patientMatch OR refOverlap) test. Rebuilt on that same test instead, via union-find
+// so any chain of pairwise matches on the same job collapses into one group — both
+// tools now use the identical rule. Still just offers the merge button; nothing
 // merges without a click (mergeDuplicatesFor/approveDupPair).
 function findDuplicateGroups(recs){
   const n=recs.length;
@@ -3507,6 +3523,18 @@ function loadConfirmedVoid(text, preRows){
         // the record — its Brightree lines AND its status — instead of going to Pending
         // Review. (Older Pending Review items already in the queue are left as they are.)
         ex.resolvedPieces = pieces;
+        // 1.5.5 (bug fix): unlike Load Daily's doMerge(), this match/update branch never
+        // backfilled a blank/"Unknown" Patient Name or a blank Patient ID from the
+        // incoming row — only the brand-new-record branch below did that. A job usually
+        // stops appearing in the daily "New" export the moment it's Confirmed or Void
+        // (it's resolved), so once a record reached here still Unknown, there was no
+        // further Daily load left that could ever supply a real name — it stayed
+        // "Unknown" on the Completed tab forever, even though THIS Confirmed/Void row
+        // itself carries a real name/ID. Same rule as doMerge(): only fills a blank/
+        // "Unknown" value, never overwrites a real one already on the record.
+        const blankName=!ex.patientName||!ex.patientName.trim()||ex.patientName.trim().toLowerCase()==='unknown';
+        if(blankName && inc.patientName && inc.patientName.trim().toLowerCase()!=='unknown'){ ex.patientName=inc.patientName; changed=true; }
+        if(!ex.patientId && inc.patientId){ ex.patientId=inc.patientId; changed=true; }
         if(status==='void'){
           if(!ex.noPickup){ ex.noPickup=true; changed=true; }
           if(!ex.dateReturned) ex.dateReturned=tod();
@@ -4473,17 +4501,14 @@ function fmtShippedBy(raw){
 // SGI on a hand-added record: after it's saved, only Patient ID, Job # and Reference stay
 // editable for SGI (MDR can still edit everything that isn't locked from source).
 const SGI_AFTER_SAVE_EDITABLE=['patientId','jobNum','soIds'];
-function isFieldLocked(rec,field){
-  if(!rec) return false;
-  if(isLocked(rec,field)) return true;
-  if(isSGI() && rec.source==='manual' && !SGI_AFTER_SAVE_EDITABLE.includes(field)) return true;
-  return false;
-}
-// 1.5.0: same question, but asking "is this field locked FOR ME SPECIFICALLY,
-// right now" — a user on the lockEditAllowlist can edit a record-level LOCKABLE
-// field even though it's locked from source (the SGI-after-save-manual-record
-// restriction above still applies to everyone; this is only about the
-// source-lock half of isFieldLocked).
+// 1.5.0: is this field locked FOR ME SPECIFICALLY, right now — a user on the
+// lockEditAllowlist can edit a record-level LOCKABLE field even though it's locked
+// from source (the SGI-after-save-manual-record restriction still applies to
+// everyone; that's the only part a lockEditAllowlist user can't bypass).
+// 1.5.5: this used to wrap a plain isFieldLocked(rec,field) that the v1.5.0 override
+// feature fully replaced — every call site was switched to this function, so the old
+// one was dead code (and a trap: calling it by mistake would silently ignore the
+// lock-edit allowlist). Removed; its two checks are inlined below.
 function isFieldLockedForEdit(rec,field){
   if(!rec) return false;
   if(isSGI() && rec.source==='manual' && !SGI_AFTER_SAVE_EDITABLE.includes(field)) return true;

@@ -1,6 +1,6 @@
 # MDR Exchange Tracker
 
-**Version:** `1.5.4` (December 12, 2026)
+**Version:** `1.5.5` (December 13, 2026)
 **Owner:** Antwain Jordan, Medical Resources Inc. (MDR)
 **Live site:** https://antwainjordan-mdr.github.io/mdr-exchange-tracker/
 
@@ -213,6 +213,11 @@ There's no "unlimited length" toggle to look for — that setting only exists fo
 - App registration redirect URI must be listed under the **Single-page application** platform (it already is): `https://antwainjordan-mdr.github.io/mdr-exchange-tracker/`
 - Delegated permissions needed: `User.Read`, `Sites.ReadWrite.All` (admin consent already granted, including for SGI). `offline_access` is requested at sign-in and needs no extra consent step.
 - **Implicit grant** (access tokens / ID tokens) is no longer used by the app. Leave it enabled until MDR and an SGI guest account have both signed in on this build, then uncheck both boxes under Authentication.
+
+## Changes in `1.5.5`
+
+- Bug fix: a lot of jobs that finished out as Confirmed or Void were staying stuck on "Unknown" for Patient Name on the Completed tab, even though the Confirmed/Void file itself had the real patient name and ID on that row. Root cause: Load Daily already fills in a blank/"Unknown" Patient Name or Patient ID from an incoming row when it matches an existing record, but Load Confirmed/Void never did — it only filled those in for a brand-new record, not when updating an existing one. Since a job normally stops showing up in the daily file the moment it's Confirmed or Void (it's finished), that was the last chance to ever fill in a real name, so it stayed "Unknown" for good. Load Confirmed/Void now fills in a blank/"Unknown" Patient Name or blank Patient ID the same way Load Daily does, and only ever fills a blank — it never overwrites a real name or ID already on the record.
+- Cleanup (no behavior change): removed two old functions that nothing in the app was calling anymore (a leftover pre-1.5.0 locked-field check, and the exact-match duplicate grouping that 1.5.2 fully replaced), and corrected a few code comments that were describing how things used to work instead of how they work now. Also brought the Find Duplicates / merge-badge matching logic up to date so it recognizes a combined Patient ID (e.g. "18378, 18461") the same way Load Daily and Load Confirmed/Void already do — this was a 3rd, separate copy of the matching rule that hadn't gotten that update yet.
 
 ## Changes in `1.5.4`
 
