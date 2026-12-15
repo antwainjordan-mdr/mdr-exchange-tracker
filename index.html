@@ -7,7 +7,7 @@
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MDR Exchange Tracker</title>
-<meta name="version" content="1.5.5">
+<meta name="version" content="1.6.3">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -518,7 +518,7 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
 ::-webkit-scrollbar{width:5px;height:5px;}
 ::-webkit-scrollbar-track{background:transparent;}
 ::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:3px;}
-#fi-daily,#fi-confirmedvoid,#fi-combined,#fi-refclean,#fi-btsync{display:none;}
+#fi-daily,#fi-confirmedvoid,#fi-combined{display:none;}
 .puexbf-t{width:100%;border-collapse:collapse;font-size:11px;min-width:0;}
 .puexbf-t th,.puexbf-t td{padding:3px 6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;}
 @media(max-width:700px){.hdr{padding:8px 12px;}.toolbar{padding:7px 12px;}.twrap{padding:8px 6px;}table{min-width:900px;}.frow{grid-template-columns:1fr;}.spills{display:none;}}
@@ -635,15 +635,14 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
     <button class="btn btn-sm" onclick="clearSiteCache()" style="background:transparent;color:var(--text3);border:1px solid var(--border);" title="Clear all browser cache, tokens and reload — fixes most issues">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>Clear Cache
     </button>
-    <!-- 1.5.0: Load CSV / Ref Cleanup / BT Sync / GitHub / Account Settings, formerly
-         five separate toolbar buttons, now live together behind one menu next to
-         Clear Cache (user request, logged while answering the locked-field/PURL doc). -->
+    <!-- 1.5.0: Load CSV / GitHub / Account Settings live together behind one menu next
+         to Clear Cache (user request, logged while answering the locked-field/PURL doc).
+         1.5.6: Ref Cleanup and BT Sync (each a one-time TEMPORARY tool, 1.4.17 and 1.4.21
+         respectively) removed — both had long since served their one-time purpose. -->
     <div class="settings-menu-wrap mdr-only" style="position:relative;display:inline-block;">
-      <button class="btn btn-sm" onclick="toggleSettingsMenu(event)" style="background:transparent;color:var(--text2);border:1px solid var(--border);" title="Load CSV, Ref Cleanup, BT Sync, GitHub, Account Settings">🧩 Settings ▾</button>
+      <button class="btn btn-sm" onclick="toggleSettingsMenu(event)" style="background:transparent;color:var(--text2);border:1px solid var(--border);" title="Load CSV, GitHub, Account Settings">🧩 Settings ▾</button>
       <div id="settingsMenuPanel" style="display:none;position:absolute;top:100%;left:0;z-index:50;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:6px;flex-direction:column;gap:4px;min-width:175px;box-shadow:0 4px 14px rgba(0,0,0,.25);">
         <label class="btn btn-daily btn-sm" style="width:100%;box-sizing:border-box;" title="Load the combined PowerBI CSV (New/Confirmed/Void all in one export) — rows are routed automatically by their own status">📥 Load CSV<input type="file" id="fi-combined" accept=".csv" onchange="handleLoadCombinedCSV(event)"></label>
-        <label class="btn btn-sm" style="width:100%;box-sizing:border-box;background:#0f766e;color:#fff;" title="TEMPORARY: one-time Reference Cleanup. Pick MDR_Reference_Cleanup.csv; shows a preview before anything is saved.">🧹 Ref Cleanup<input type="file" id="fi-refclean" accept=".csv" onchange="handleRefCleanup(event)"></label>
-        <label class="btn btn-sm" style="width:100%;box-sizing:border-box;background:#7c3aed;color:#fff;" title="TEMPORARY: one-time Brightree sync of the Completed tab. Pick MDR_BT_Sync.csv; shows a preview before anything is saved.">🔄 BT Sync<input type="file" id="fi-btsync" accept=".csv" onchange="handleBtSync(event)"></label>
         <a class="btn btn-sm" id="btnGitHub" href="https://github.com/antwainjordan-mdr/mdr-exchange-tracker/upload/main" target="_blank" rel="noopener" style="width:100%;box-sizing:border-box;display:none;background:#24292f;color:#fff;" title="Upload files to the GitHub repo">GitHub</a>
         <button class="btn btn-sm" onclick="openAccountSettings();toggleSettingsMenu()" style="width:100%;box-sizing:border-box;background:transparent;color:var(--text2);border:1px solid var(--border);" title="Choose who can edit locked fields">🧩 Account Settings</button>
       </div>
@@ -1010,36 +1009,6 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
     </div>
     <div class="mftr">
       <button class="btn btn-primary" onclick="closeRebookModal()">Got it</button>
-    </div>
-  </div>
-</div>
-
-<!-- TEMPORARY (1.4.17 only): Reference Cleanup preview. -->
-<div class="moverlay" id="refcleanOverlay">
-  <div class="modal" style="max-width:900px;">
-    <div class="mhdr">
-      <span class="mtitle">🧹 Reference Cleanup: Preview</span>
-      <button class="closebtn" onclick="closeRefCleanup()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-    </div>
-    <div class="mbody" id="refcleanBody"></div>
-    <div class="mftr">
-      <button class="btn" onclick="closeRefCleanup()" style="background:transparent;border:1px solid var(--border);color:var(--text2);">Cancel</button>
-      <button class="btn btn-primary" id="refcleanApply" onclick="applyRefCleanup()">Apply</button>
-    </div>
-  </div>
-</div>
-
-<!-- TEMPORARY (1.4.21): BT Sync preview. -->
-<div class="moverlay" id="btsyncOverlay">
-  <div class="modal" style="max-width:900px;">
-    <div class="mhdr">
-      <span class="mtitle">🔄 BT Sync: Preview</span>
-      <button class="closebtn" onclick="closeBtSync()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-    </div>
-    <div class="mbody" id="btsyncBody"></div>
-    <div class="mftr">
-      <button class="btn" onclick="closeBtSync()" style="background:transparent;border:1px solid var(--border);color:var(--text2);">Cancel</button>
-      <button class="btn btn-primary" id="btsyncApply" onclick="applyBtSync()">Apply</button>
     </div>
   </div>
 </div>
@@ -1444,8 +1413,8 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.5.5';
-const BUILD_DATE = '2026-12-13';
+const VERSION = '1.6.3';
+const BUILD_DATE = '2026-12-15';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
 // Shown as v + VERSION, with the full version + build date in the title tooltip.
@@ -1459,6 +1428,36 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.6.3',
+    date:'Dec 15, 2026',
+    items:[
+      "Correction to ExchKey matching (1.6.0-1.6.2): the rule for a resolved Patient ID or tracking number was wrong. The intended rule, for both independently: a placeholder (PIDerr/XXXXXXX) resolving to a real value updates the existing record in place, same as before; but a real value changing to a DIFFERENT real value, e.g. SGI creating a brand new Job # after a failed first attempt, is NOT the same record and now creates a new one instead, the same \"kept separate\" protection the app already had for a conflicting Job # before ExchKey existed. Previously this case was incorrectly treated as an update, which would have silently renamed a record's Job # (or Patient ID) onto a value that actually belongs to a different booking or a different patient. A reverted-to-placeholder value is still ignored either way (1.6.2).",
+    ],
+  },
+  {
+    version:'1.6.2',
+    date:'Dec 14, 2026',
+    items:[
+      "Bug fix (ExchKey follow-up to 1.6.1): the Job # field itself was already protected from a reverted/blank value, but the stored ExchKey string wasn't — since Power BI's export is a snapshot, not a kept history, a later load could in theory momentarily report the Patient ID or tracking number as unresolved again even after a real value had already been seen, and the stored key would have quietly shown that placeholder again. Fixed: a resolved Patient ID or tracking number in the stored key can no longer regress back to its own placeholder — only a genuine real-to-real change (e.g. an actual new job after a failed first attempt) still updates it.",
+    ],
+  },
+  {
+    version:'1.6.1',
+    date:'Dec 14, 2026',
+    items:[
+      "Bug fix (ExchKey follow-up to 1.6.0): if a first job attempt failed and SGI created a brand new Job # for the exact same PUEX/Entry, the record's Job # was staying stuck on the old, abandoned one — only the internal ExchKey was quietly refreshing, not the Job # field itself. Job # now updates to the new value immediately, the same way Pickup Date already tracks source changes, whenever a row is confirmed to be the same PUEX+Entry event by ExchKey. A genuinely different booking (no matching key, caught by the older patient/reference rules instead) is unaffected — that still stays separate, as before.",
+    ],
+  },
+  {
+    version:'1.6.0',
+    date:'Dec 14, 2026',
+    items:[
+      "New: records now identify themselves using Power BI's own stable ExchKey (built from Brightree's PUEX ID and Appsmith's Entry ID) instead of only guessing from patient name, reference numbers, and Job #. Once a row carries this key, it becomes the primary way that row is matched to an existing record — the old patient/reference/Job# matching only kicks in as a fallback for older records that don't have a key yet (they get one stamped on automatically the first time they match). This is meant to make matching more reliable going forward, especially for jobs with an unidentified patient or a reused reference number. The Patient ID and Job # portions of the key can still change in place without creating a duplicate record.",
+      "New: every record now tracks when it was first added and when it was last updated (SharePoint columns DateTimeAdded/DateTimeUpdated). The added time is stamped once and never changes; the updated time refreshes every time something about the record actually changes.",
+      "Removed: the two leftover one-time tools in the Settings menu, 🧹 Ref Cleanup and 🔄 BT Sync. Both were explicitly temporary (from versions 1.4.17 and 1.4.21) and had long since served their purpose.",
+    ],
+  },
   {
     version:'1.5.5',
     date:'Dec 13, 2026',
@@ -2562,9 +2561,84 @@ function loadDaily(text, preRows){
     const n=normName(name);
     return (!n||n==='unknown') && !splitIdList(id).length;
   }
+  // 1.5.6: ExchKey — Power BI's own stable identity key, format PID-PUEX-ENTRY-TRACKING
+  // (e.g. "496-36322.36323-24827-4120449"; PUEX can be several dot-joined PUEX IDs when
+  // one Appsmith entry has more than one, or the literal "PURL" when the entry has no
+  // PUEX ID; TRACKING is "XXXXXXX" until SGI has created the job). Per Antwain's rule:
+  // "Parts 2+3 (PUEX+ENTRY) identify a record. Same PUEX+ENTRY = same record, always."
+  // PID and TRACKING (parts 1 and 4) can change for the same record and must UPDATE it
+  // in place, never create a new one — so identity is keyed on ENTRY + the PUEX list
+  // only (order-independent), not the full key string.
+  function parseExchKey(s){
+    const parts=String(s||'').trim().split('-');
+    if(parts.length!==4) return null;
+    const [pid,puex,entry,tracking]=parts;
+    if(!entry) return null;
+    return {pid,entry,tracking,puexList:puex.split('.').filter(Boolean)};
+  }
+  function exchKeyIdentity(s){
+    const p=parseExchKey(s);
+    if(!p) return '';
+    return p.entry+'::'+p.puexList.slice().sort().join('.');
+  }
+  // 1.5.6 (follow-up): Power BI's own export doesn't retain history — it's a snapshot of
+  // today's state, so a later load can legitimately report PID as "PIDerr" or TRACKING as
+  // "XXXXXXX" again even after a real value was already resolved (e.g. a transient blank
+  // in that load's source data). Never let a resolved value regress back to its own
+  // placeholder just because one load's snapshot momentarily lost it — keep whichever
+  // side (existing or incoming) is the more-resolved value for PID and TRACKING
+  // independently; ENTRY/PUEX always come from the incoming row since identity already
+  // agreed to get here.
+  function mergeExchKey(existingKey, incomingKey){
+    const incP=parseExchKey(incomingKey);
+    if(!incP) return existingKey||'';
+    const exP=parseExchKey(existingKey);
+    if(!exP) return incomingKey;
+    const pid = (incP.pid && incP.pid!=='PIDerr') ? incP.pid : ((exP.pid && exP.pid!=='PIDerr') ? exP.pid : incP.pid);
+    const tracking = (incP.tracking && incP.tracking!=='XXXXXXX') ? incP.tracking : ((exP.tracking && exP.tracking!=='XXXXXXX') ? exP.tracking : incP.tracking);
+    return `${pid}-${incP.puexList.join('.')}-${incP.entry}-${tracking}`;
+  }
+  // 1.6.3 (correction — Antwain): ExchKey's placeholder rule is NOT "same PUEX+ENTRY is
+  // always the same record no matter what." It's three-way, for PID and TRACKING each:
+  //   placeholder -> a real value  = same record, update in place (mergeExchKey above).
+  //   real value -> a DIFFERENT real value = NOT the same record — a genuine rebooking
+  //     (new Job# after a failed first attempt) or a genuinely different patient sharing
+  //     the same PUEX+Entry — must create a NEW record, same as the old pre-ExchKey
+  //     "conflicting non-blank Job#" hard-separator did.
+  //   real value -> reverts to the placeholder on a later refresh = ignore (mergeExchKey).
+  function isRealTracking(t){ return !!t && t!=='XXXXXXX'; }
+  function isRealPid(p){ return !!p && p!=='PIDerr'; }
   function findMatch(inc){
     const incJob=normIdStr(inc.jobNum);
+    const incKeyId=exchKeyIdentity(inc.exchKey);
+    if(incKeyId){
+      const keyed=records.find(r=>exchKeyIdentity(r.exchKey)===incKeyId);
+      if(keyed){
+        const exP=parseExchKey(keyed.exchKey), incP=parseExchKey(inc.exchKey);
+        const trackingConflict = exP && incP && isRealTracking(exP.tracking) && isRealTracking(incP.tracking) && exP.tracking!==incP.tracking;
+        const pidConflict = exP && incP && isRealPid(exP.pid) && isRealPid(incP.pid) && exP.pid!==incP.pid;
+        if(!trackingConflict && !pidConflict){
+          return keyed;
+        }
+        // Real-to-different-real conflict on the same PUEX+Entry — do NOT match this
+        // record. Surface it the same way the old fuzzy-match hard-separator did, then
+        // fall through (the fuzzy fallback below already skips any record with its own
+        // ExchKey, so this normally ends in a brand-new record being created for the row).
+        if(trackingConflict){
+          rebookings.push({patient:keyed.patientName||inc.patientName, oldJob:exP.tracking, newJob:incP.tracking, ref:inc.soIds||keyed.soIds||''});
+        }
+        if(pidConflict){
+          rebookings.push({patient:keyed.patientName||inc.patientName, kind:'patientId', oldPid:exP.pid, newPid:incP.pid, ref:inc.soIds||keyed.soIds||''});
+        }
+      }
+    }
+    // Fallback: this row has no ExchKey, or no existing record carries this key yet —
+    // use the old patient/reference/Job# rule so legacy pre-ExchKey records still match
+    // (and get the key stamped onto them in doMerge()). Skip any candidate that already
+    // carries its OWN ExchKey — once a record has a real stable key, only an exact key
+    // match may touch it; a fuzzy match must never steal it out from under its own key.
     for(const r of records){
+      if(exchKeyIdentity(r.exchKey)) continue;
       const exJob=normIdStr(r.jobNum);
       const sameByRef   = refOverlap(inc.refSet, refTokens(r.soIds));
       const sameByEntry = inc.entryId && r.entryId && normIdStr(inc.entryId)===normIdStr(r.entryId);
@@ -2623,6 +2697,14 @@ function loadDaily(text, preRows){
 
   function doMerge(ex, inc){
       let changed=false;
+      // 1.5.6: PID and TRACKING (parts 1/4 of ExchKey) can change for the same record —
+      // "Keep the newest ExchKey on the record whenever parts 1 or 4 change" — so refresh
+      // to whatever this row carries once it differs from what's stored. A record that
+      // predates ExchKey (blank ex.exchKey) gets the key stamped on here. mergeExchKey()
+      // (not a raw overwrite) protects a resolved PID/TRACKING from regressing back to
+      // its own placeholder if a later Power BI snapshot momentarily lost it.
+      const mergedKey=mergeExchKey(ex.exchKey, inc.exchKey);
+      if(inc.exchKey && ex.exchKey!==mergedKey){ ex.exchKey=mergedKey; changed=true; }
       // Union references (covers SGI 1-ref vs daily 3-refs scenario)
       const newSo=sortPurlFirst(dedupeRefs(mergeRefs(ex.soIds, inc.soIds)));
       if(newSo!==(ex.soIds||'')){ex.soIds=newSo;changed=true;}
@@ -2653,7 +2735,18 @@ function loadDaily(text, preRows){
       if(checkLockOverride(ex,inc,'entryId')) changed=true;
       if(!ex.entryId&&inc.entryId){ex.entryId=inc.entryId;changed=true;}
       if(checkLockOverride(ex,inc,'jobNum')) changed=true;
-      if(!ex.jobNum&&inc.jobNum){ex.jobNum=inc.jobNum;changed=true;}
+      // 1.5.6 (follow-up): Job# IS the TRACKING part of ExchKey, so once a row is matched
+      // via ExchKey (same ENTRY + PUEX list, regardless of TRACKING), Job# must track that
+      // row's value exactly, the same way Pickup Date already does above — including a
+      // failed first attempt's abandoned Job# being replaced by a new one SGI created for
+      // the very same PUEX+ENTRY event ("parts 1 and 4 can change... must UPDATE it in
+      // place"). This is safe to apply unconditionally (not just for a key-based match):
+      // findMatch()'s fuzzy fallback (and findMatches() in Load Confirmed/Void) already
+      // refuses to match two records with conflicting non-blank Job#s at all — that's the
+      // "rebooking" hard-separator — so by the time any match reaches here, ex.jobNum and
+      // inc.jobNum can only ever already agree or have one side blank; there's no
+      // legitimate-rebooking case left to protect against by staying fill-once here.
+      if(inc.jobNum && ex.jobNum!==inc.jobNum){ ex.jobNum=inc.jobNum; changed=true; }
       if(checkLockOverride(ex,inc,'shippedBy')) changed=true;
       if(!ex.shippedBy&&inc.shippedBy){ex.shippedBy=inc.shippedBy;changed=true;}
       if(checkLockOverride(ex,inc,'patientName')) changed=true;
@@ -2726,7 +2819,9 @@ function loadDaily(text, preRows){
       // doesn't have stays editable).
       const obj={patientName:inc.patientName&&ex.patientName,patientId:inc.patientId&&ex.patientId,jobNum:inc.jobNum&&ex.jobNum,soIds:ex.soIds,pickupDate:inc.pickupDate&&ex.pickupDate,entryId:inc.entryId&&ex.entryId,shippedBy:inc.shippedBy&&ex.shippedBy};
       ex.locked=Object.assign({},ex.locked||{},makeLockMap(obj));
-      if(changed){saveRecs(ex,{skipSync:true});merged++;touchedIds.add(ex.id);console.log(`[MDR] Merged into ${ex.patientName} (job ${ex.jobNum||'—'}, refs ${ex.soIds||'—'})`);}
+      // 1.5.6: DateTimeAdded is stamped once at creation and never touched again;
+      // DateTimeUpdated refreshes on every real change — see recToSP()/spToRec().
+      if(changed){ex.dateTimeUpdated=new Date().toISOString();saveRecs(ex,{skipSync:true});merged++;touchedIds.add(ex.id);console.log(`[MDR] Merged into ${ex.patientName} (job ${ex.jobNum||'—'}, refs ${ex.soIds||'—'})`);}
       else{skipped++;}
   }
 
@@ -2747,8 +2842,9 @@ function loadDaily(text, preRows){
     // Late By Date is never read from the report — see computeLateBy().
     const entryId=col(row,'entry id','entryid','entry_id','EntryID');
     const shippedBy=fmtShippedBy(col(row,'assigned to','assignedto','assigned_to'));
+    const exchKey=col(row,'exchkey','exch key','exch_key');
 
-    const inc={patientName,patientId,jobNum,soIds,pickupDate,entryId,shippedBy,pieces,hasMemoryDownload,refSet:refTokens(soIds)};
+    const inc={patientName,patientId,jobNum,soIds,pickupDate,entryId,shippedBy,exchKey,pieces,hasMemoryDownload,refSet:refTokens(soIds)};
 
     // Reference # reused on a different Job #, regardless of patient — alert only.
     const incJobN=normIdStr(jobNum);
@@ -2785,12 +2881,16 @@ function loadDaily(text, preRows){
     if(hasMemoryDownload && pieces.length && !pieces.some(p=>p.memoryDownload)){
       memoryDownloadDevice(pieces).memoryDownload=true;
     }
+    const _nowIso=new Date().toISOString();
     const rec={
       id:gid(),source:'daily',
       patientName,patientId,jobNum,soIds,pickupDate,dropOffBy:computeLateBy(pickupDate),
       dateReturned:'',sgiNotes:'',mdrNotes:'',
       jobClosed:false,confirmed:false,verified:false,noPickup:false,
-      entryId,shippedBy,locked,pieces,hasMemoryDownload
+      entryId,shippedBy,exchKey,locked,pieces,hasMemoryDownload,
+      // 1.5.6: stamped once at creation; DateTimeAdded never changes again, DateTimeUpdated
+      // starts equal to it and refreshes on every later real change (see doMerge()).
+      dateTimeAdded:_nowIso,dateTimeUpdated:_nowIso
     };
     records.push(rec);
     added++;
@@ -2811,11 +2911,18 @@ function loadDaily(text, preRows){
   toast(msg, added||merged?'s':'i');
   console.log('[MDR] Daily load complete:', msg);
 
-  // Surface rebookings: same patient + shared ref but a different job# — kept separate on purpose.
+  // Surface rebookings: same patient + shared ref but a different job# (or, since
+  // ExchKey, a genuinely different real Patient ID on the same PUEX+Entry) — kept
+  // separate on purpose, see showRebookModal() for the kind:'patientId' variant.
   if(rebookings.length){
     rebookings.forEach(rb=>{
-      console.warn(`[MDR] Rebooking kept separate — ${rb.patient}: existing job ${rb.oldJob} vs new job ${rb.newJob} (ref ${rb.ref||'—'})`);
-      logAppAction('Rebooking', `Kept separate — ${rb.patient}: job ${rb.oldJob} → new job ${rb.newJob}`);
+      if(rb.kind==='patientId'){
+        console.warn(`[MDR] Possible different patient kept separate — ${rb.patient}: existing Patient ID ${rb.oldPid} vs new Patient ID ${rb.newPid} (ref ${rb.ref||'—'})`);
+        logAppAction('Rebooking', `Kept separate — ${rb.patient}: Patient ID ${rb.oldPid} → new Patient ID ${rb.newPid}`);
+      } else {
+        console.warn(`[MDR] Rebooking kept separate — ${rb.patient}: existing job ${rb.oldJob} vs new job ${rb.newJob} (ref ${rb.ref||'—'})`);
+        logAppAction('Rebooking', `Kept separate — ${rb.patient}: job ${rb.oldJob} → new job ${rb.newJob}`);
+      }
     });
     // MDR sees a modal that stays up until dismissed (detail can't be missed).
     // SGI just gets a brief toast (they don't manage job numbers).
@@ -2845,15 +2952,22 @@ function loadDaily(text, preRows){
 function showRebookModal(list){
   const body=document.getElementById('rebookList');
   if(!body) return;
-  body.innerHTML = list.map(rb=>`
+  // 1.6.3: a rebooking entry is either a Job#/tracking conflict (the original case) or,
+  // since ExchKey, a Patient ID conflict (kind:'patientId') — same PUEX+Entry, but a
+  // genuinely different real Patient ID, which is just as much "don't merge these" as a
+  // conflicting Job# always was. Render whichever pair of values this entry actually has.
+  body.innerHTML = list.map(rb=>{
+    const isPid = rb.kind==='patientId';
+    return `
     <div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--surface2);">
-      <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;">${esc(rb.patient||'Unknown patient')}</div>
+      <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;">${esc(rb.patient||'Unknown patient')}${isPid?' — Patient ID changed':''}</div>
       <div style="font-size:11px;color:var(--text2);display:flex;flex-wrap:wrap;gap:10px;">
-        <span>Existing job: <strong style="color:var(--text)">${esc(rb.oldJob||'—')}</strong></span>
-        <span>New job: <strong style="color:var(--yellow)">${esc(rb.newJob||'—')}</strong></span>
+        <span>Existing ${isPid?'Patient ID':'job'}: <strong style="color:var(--text)">${esc((isPid?rb.oldPid:rb.oldJob)||'—')}</strong></span>
+        <span>New ${isPid?'Patient ID':'job'}: <strong style="color:var(--yellow)">${esc((isPid?rb.newPid:rb.newJob)||'—')}</strong></span>
       </div>
       ${rb.ref?`<div style="font-size:10px;color:var(--text3);margin-top:3px;font-family:var(--font-mono);">Ref: ${esc(rb.ref)}</div>`:''}
-    </div>`).join('');
+    </div>`;
+  }).join('');
   const ov=document.getElementById('rebookOverlay');
   if(ov) ov.classList.add('open');
 }
@@ -3430,10 +3544,67 @@ function loadConfirmedVoid(text, preRows){
     const n=normName(name);
     return (!n||n==='unknown') && !splitIdList(id).length;
   }
+  // 1.5.6: ExchKey — see loadDaily()'s findMatch() (other scope) for the full rationale.
+  // Same rule here: PUEX+ENTRY (order-independent PUEX list) is the primary identity
+  // once a row carries a key; the patient/reference/Job# rules below are the fallback
+  // for rows/records that don't have one yet.
+  function parseExchKey(s){
+    const parts=String(s||'').trim().split('-');
+    if(parts.length!==4) return null;
+    const [pid,puex,entry,tracking]=parts;
+    if(!entry) return null;
+    return {pid,entry,tracking,puexList:puex.split('.').filter(Boolean)};
+  }
+  function exchKeyIdentity(s){
+    const p=parseExchKey(s);
+    if(!p) return '';
+    return p.entry+'::'+p.puexList.slice().sort().join('.');
+  }
+  // 1.5.6 (follow-up) — see loadDaily()'s mergeExchKey() (other scope) for the full
+  // rationale: Power BI's export is a snapshot, not a history, so never let a resolved
+  // PID/TRACKING regress back to its own placeholder just because one load momentarily
+  // lost it.
+  function mergeExchKey(existingKey, incomingKey){
+    const incP=parseExchKey(incomingKey);
+    if(!incP) return existingKey||'';
+    const exP=parseExchKey(existingKey);
+    if(!exP) return incomingKey;
+    const pid = (incP.pid && incP.pid!=='PIDerr') ? incP.pid : ((exP.pid && exP.pid!=='PIDerr') ? exP.pid : incP.pid);
+    const tracking = (incP.tracking && incP.tracking!=='XXXXXXX') ? incP.tracking : ((exP.tracking && exP.tracking!=='XXXXXXX') ? exP.tracking : incP.tracking);
+    return `${pid}-${incP.puexList.join('.')}-${incP.entry}-${tracking}`;
+  }
+  // 1.6.3 — see loadDaily()'s findMatch() (other scope) for the full rationale: a real
+  // PID or TRACKING value changing to a DIFFERENT real value on the same PUEX+Entry is
+  // NOT the same record (a rebooking, or a genuinely different patient) — only a
+  // placeholder resolving to a real value counts as the same record updating in place.
+  function isRealTracking(t){ return !!t && t!=='XXXXXXX'; }
+  function isRealPid(p){ return !!p && p!=='PIDerr'; }
   function findMatches(inc){
     const incJob=normIdStr(inc.jobNum);
     const out=[];
+    const incKeyId=exchKeyIdentity(inc.exchKey);
+    if(incKeyId){
+      const keyedAll=records.filter(r=>exchKeyIdentity(r.exchKey)===incKeyId);
+      if(keyedAll.length){
+        const incP=parseExchKey(inc.exchKey);
+        const okMatches=[];
+        keyedAll.forEach(r=>{
+          const exP=parseExchKey(r.exchKey);
+          const trackingConflict = exP && incP && isRealTracking(exP.tracking) && isRealTracking(incP.tracking) && exP.tracking!==incP.tracking;
+          const pidConflict = exP && incP && isRealPid(exP.pid) && isRealPid(incP.pid) && exP.pid!==incP.pid;
+          if(!trackingConflict && !pidConflict){
+            okMatches.push(r);
+          } else if(trackingConflict){
+            conflicts.push({patient:r.patientName||inc.patientName, oldJob:exP.tracking, newJob:incP.tracking});
+          } else {
+            conflicts.push({patient:r.patientName||inc.patientName, kind:'patientId', oldPid:exP.pid, newPid:incP.pid});
+          }
+        });
+        if(okMatches.length) return okMatches;
+      }
+    }
     for(const r of records){
+      if(exchKeyIdentity(r.exchKey)) continue;
       const exJob=normIdStr(r.jobNum);
       const sameByRef   = refOverlap(inc.refSet, refTokens(r.soIds));
       const sameByEntry = inc.entryId && r.entryId && normIdStr(inc.entryId)===normIdStr(r.entryId);
@@ -3473,6 +3644,7 @@ function loadConfirmedVoid(text, preRows){
     const pickupDate=normDate(col(row,'pickup date','pickupdate'));
     // Late By Date is never read from the report — see computeLateBy().
     const entryId=col(row,'entry id','entryid','entry_id','EntryID');
+    const exchKey=col(row,'exchkey','exch key','exch_key');
     const status=col(row,'pickup/exchange status','pickup exchange status').toLowerCase();
 
     if(status!=='confirmed' && status!=='void'){
@@ -3481,7 +3653,7 @@ function loadConfirmedVoid(text, preRows){
       return;
     }
 
-    const inc={patientName,patientId,jobNum,soIds,entryId,refSet:refTokens(soIds)};
+    const inc={patientName,patientId,jobNum,soIds,entryId,exchKey,refSet:refTokens(soIds)};
 
     const incJobN=normIdStr(jobNum);
     if(incJobN && inc.refSet.size){
@@ -3523,6 +3695,18 @@ function loadConfirmedVoid(text, preRows){
         // the record — its Brightree lines AND its status — instead of going to Pending
         // Review. (Older Pending Review items already in the queue are left as they are.)
         ex.resolvedPieces = pieces;
+        // 1.5.6: same ExchKey refresh rule as loadDaily()'s doMerge() — PID/TRACKING can
+        // change in place, and a pre-ExchKey record gets the key stamped on here.
+        // mergeExchKey() protects a resolved PID/TRACKING from regressing back to its own
+        // placeholder if a later Power BI snapshot momentarily lost it.
+        const mergedKey=mergeExchKey(ex.exchKey, inc.exchKey);
+        if(inc.exchKey && ex.exchKey!==mergedKey){ ex.exchKey=mergedKey; changed=true; }
+        // 1.5.6 (follow-up): Job# IS the TRACKING part of ExchKey and must track it the
+        // same way — see the matching comment in loadDaily()'s doMerge() for the full
+        // rationale, including why this is safe unconditionally (findMatches()'s fuzzy
+        // fallback above already refuses to match two records with a conflicting non-blank
+        // Job# at all, via the conflicts.push() hard-separator).
+        if(inc.jobNum && ex.jobNum!==inc.jobNum){ ex.jobNum=inc.jobNum; changed=true; }
         // 1.5.5 (bug fix): unlike Load Daily's doMerge(), this match/update branch never
         // backfilled a blank/"Unknown" Patient Name or a blank Patient ID from the
         // incoming row — only the brand-new-record branch below did that. A job usually
@@ -3557,7 +3741,7 @@ function loadConfirmedVoid(text, preRows){
         if(ex.patientName && ex.patientName.trim() && ex.patientName.trim().toLowerCase()!=='unknown' && !ex.patientId){
           blankPidFlags.push({patientName:ex.patientName, jobNum:ex.jobNum});
         }
-        if(changed){ saveRecs(ex,{skipSync:true}); touchedIds.add(ex.id); matched++; }
+        if(changed){ ex.dateTimeUpdated=new Date().toISOString(); saveRecs(ex,{skipSync:true}); touchedIds.add(ex.id); matched++; }
         else { skipped++; }
       });
       return;
@@ -3572,12 +3756,14 @@ function loadConfirmedVoid(text, preRows){
     const shippedBy=fmtShippedBy(col(row,'assigned to','assignedto','assigned_to'));
     const obj={patientName,patientId,jobNum,soIds,pickupDate,entryId,shippedBy};
     const locked=makeLockMap(obj);
+    const _nowIso=new Date().toISOString();
     const rec={
       id:gid(),source:'daily',
       patientName,patientId,jobNum,soIds,pickupDate,dropOffBy:computeLateBy(pickupDate),
       dateReturned:tod(),sgiNotes:'',mdrNotes:'',
       jobClosed:true,confirmed:true,verified:status==='confirmed',noPickup:status==='void',
-      entryId,shippedBy,locked,pieces,resolvedPieces:pieces,matchReasons
+      entryId,exchKey,shippedBy,locked,pieces,resolvedPieces:pieces,matchReasons,
+      dateTimeAdded:_nowIso,dateTimeUpdated:_nowIso
     };
     records.push(rec);
     created++;
@@ -3604,8 +3790,14 @@ function loadConfirmedVoid(text, preRows){
     toast(`⚠ ${dupeMatches.length} patient(s) had duplicate existing records — all copies were resolved, see console.`,'e');
   }
   if(conflicts.length){
-    console.warn('[MDR] Confirmed/Void rows kept separate — conflicting Job#:',conflicts);
-    toast(`⚠ ${conflicts.length} row(s) had a conflicting Job# and were kept separate — see console.`,'e');
+    // 1.6.3: conflicts can now be a Job#/tracking mismatch (original case) OR, since
+    // ExchKey, a genuinely different real Patient ID on the same PUEX+Entry (kind:'patientId').
+    const jobConf=conflicts.filter(c=>c.kind!=='patientId'), pidConf=conflicts.filter(c=>c.kind==='patientId');
+    console.warn('[MDR] Confirmed/Void rows kept separate — conflicting Job#:',jobConf,'conflicting Patient ID:',pidConf);
+    const parts2=[];
+    if(jobConf.length) parts2.push(`${jobConf.length} conflicting Job#`);
+    if(pidConf.length) parts2.push(`${pidConf.length} conflicting Patient ID`);
+    toast(`⚠ ${conflicts.length} row(s) had a conflicting value (${parts2.join(', ')}) and were kept separate — see console.`,'e');
   }
   if(refJobAlerts.length && isMDR()){
     refJobAlerts.forEach(a=>{
@@ -3706,269 +3898,6 @@ function handleLoadCombinedCSV(e){
   reader.onerror=()=>toast('Failed to read file','e');
   reader.readAsText(f);
   e.target.value='';
-}
-
-// ══════════════════════════════════
-// TEMPORARY (1.4.17 only): one-time Reference Cleanup from Appsmith.
-// Reads MDR_Reference_Cleanup.csv (built from Appsmith's Table1Copy export): Entry ID,
-// Patient Name, Shipped By, References. Matches EXISTING records by Entry ID (never adds
-// one). References: the record's own numbers with repeats removed, plus any Appsmith
-// number it's missing; nothing is dropped. Shipped By: filled only where blank, then
-// locked. A record whose name clearly differs from Appsmith's is skipped and listed.
-// Preview first; nothing is saved until Apply; a CSV of what changed downloads after.
-// ══════════════════════════════════
-const REFCLEAN_HEADERS=['entry id','patient name','shipped by','references'];
-let _refcleanPlan=null;
-function handleRefCleanup(e){
-  const f=e.target.files[0]; e.target.value='';
-  if(!f){ toast('No file selected','e'); return; }
-  const reader=new FileReader();
-  reader.onload=ev=>{
-    try{
-      const rows=parseCSV(ev.target.result);
-      const have=Object.keys(rows[0]||{}).map(k=>k.trim().toLowerCase());
-      const missing=REFCLEAN_HEADERS.filter(h=>!have.includes(h));
-      if(!rows.length||missing.length){ toast('⚠ Not the Reference Cleanup file — missing column(s): '+(missing.join(', ')||'all'),'e'); return; }
-      logAppAction('Reference Cleanup', `Previewed file: ${f.name}`);
-      _refcleanPlan=refcleanBuildPlan(rows);
-      refcleanRenderPreview(f.name);
-      document.getElementById('refcleanOverlay').classList.add('open');
-    }catch(err){ toast('Error reading file: '+err.message,'e'); console.error('Reference cleanup:',err); }
-  };
-  reader.onerror=()=>toast('Failed to read file','e');
-  reader.readAsText(f);
-}
-function refcleanBuildPlan(rows){
-  const col=(row,n)=>{const k=Object.keys(row).find(k=>k.trim().toLowerCase()===n);return k?String(row[k]||'').trim():'';};
-  const nid=s=>(s==null?'':String(s)).trim().replace(/\.0+$/,'').replace(/^0+(?=\d)/,'');
-  const nname=s=>(s||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
-  const blankName=s=>!s||!String(s).trim()||String(s).trim().toLowerCase()==='unknown';
-  const byEntry=new Map();
-  rows.forEach(row=>{ const id=nid(col(row,'entry id')); if(id) byEntry.set(id,{name:col(row,'patient name'),shippedBy:col(row,'shipped by'),refs:col(row,'references')}); });
-  const plan={changes:[],skipped:[],noMatch:0,fileCount:byEntry.size};
-  records.forEach(r=>{
-    const a=r.entryId&&byEntry.get(nid(r.entryId));
-    if(!a){ plan.noMatch++; return; }
-    const label={id:r.id,patient:r.patientName||'(no name)',job:r.jobNum||'',entry:nid(r.entryId)};
-    // 1.4.18: initials and extra words still match (namesCompatible). A real mismatch is
-    // held back as "name did not match" with its changes worked out, so Antwain can tick
-    // it to include it anyway (often just a typo in the name).
-    const nameOk=blankName(r.patientName)||!a.name||namesCompatible(r.patientName,a.name);
-    const before=r.soIds||'';
-    const after=dedupeRefs(mergeRefTokens(before,a.refs));
-    const set={}, notes=[];
-    if(after!==before){
-      const bt=refTokenList(before), at=refTokenList(after);
-      const removed=bt.length-new Set(bt.map(t=>t.toLowerCase())).size;
-      const added=at.filter(t=>!bt.some(b=>b.toLowerCase()===t.toLowerCase()));
-      set.soIds=after;
-      if(removed) notes.push(`Removed ${removed} repeat${removed>1?'s':''}`);
-      if(added.length) notes.push(`Added ${added.join(', ')}`);
-      if(!removed&&!added.length) notes.push('Reformatted');
-    }
-    if(!r.shippedBy&&a.shippedBy){ set.shippedBy=a.shippedBy; notes.push('Shipped By'); }
-    if(!nameOk){ plan.skipped.push({...label,before,after:set.soIds||before,set,notes,why:`Name differs (Appsmith: ${a.name})`}); return; }
-    if(notes.length) plan.changes.push({...label,before,after:set.soIds||before,set,notes});
-  });
-  return plan;
-}
-function refcleanRenderPreview(fname){
-  const p=_refcleanPlan, body=document.getElementById('refcleanBody');
-  const nRef=p.changes.filter(c=>'soIds' in c.set).length, nSb=p.changes.filter(c=>'shippedBy' in c.set).length;
-  const row=c=>`<tr><td>${esc(c.patient)}</td><td>${esc(c.job||'—')}</td><td>${esc(c.entry)}</td><td>${esc(c.before||'—')}</td><td>${esc(c.after||'—')}</td><td>${esc(c.notes?c.notes.join(', '):c.why)}</td></tr>`;
-  const table=(title,list)=>list.length?`<div style="font-size:12px;font-weight:700;margin:10px 0 4px;">${title} (${list.length})</div><div style="max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:6px;"><table class="puexbf-t"><tr><th>Patient</th><th>Job #</th><th>Entry ID</th><th>Reference now</th><th>Reference after</th><th>Details</th></tr>${list.map(row).join('')}</table></div>`:'';
-  // Name-mismatch rows: a checkbox per row. Ticked = include it on Apply anyway.
-  const srow=(c,i)=>{ const has=c.notes&&c.notes.length; return `<tr><td style="text-align:center;"><input type="checkbox" class="refclean-ovr" data-i="${i}" ${has?'':'disabled title="Nothing to change"'} onchange="refcleanUpdateApplyLbl()"></td><td>${esc(c.patient)}</td><td>${esc(c.job||'—')}</td><td>${esc(c.entry)}</td><td>${esc(c.before||'—')}</td><td>${esc(c.after||'—')}</td><td>${esc(c.why)}${has?' · '+esc(c.notes.join(', ')):' · nothing to change'}</td></tr>`; };
-  const stable=list=>list.length?`<div style="font-size:12px;font-weight:700;margin:10px 0 4px;">Name did not match (${list.length}) <span style="font-weight:400;color:var(--text3);">— tick any you want included anyway</span></div><div style="max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:6px;"><table class="puexbf-t"><tr><th>Include</th><th>Patient</th><th>Job #</th><th>Entry ID</th><th>Reference now</th><th>Reference after</th><th>Details</th></tr>${list.map(srow).join('')}</table></div>`:'';
-  body.innerHTML=`
-    <div style="font-size:12px;color:var(--text2);line-height:1.6;">
-      File: <b>${esc(fname)}</b> · ${p.fileCount} Appsmith entries<br>
-      <b>${nRef}</b> record(s) will get their references cleaned up.<br>
-      <b>${nSb}</b> record(s) will get a missing Shipped By filled in.<br>
-      <b>${p.skipped.length}</b> held back because the name didn't match (tick to include). ${p.noMatch} record(s) aren't in the file.<br>
-      No records will be added, and no reference will be removed except repeats.
-    </div>
-    ${table('Will change',p.changes)}
-    ${stable(p.skipped)}`;
-  refcleanUpdateApplyLbl();
-}
-function refcleanSelectedOverrides(){
-  const p=_refcleanPlan; if(!p) return [];
-  return [...document.querySelectorAll('.refclean-ovr:checked')].map(cb=>p.skipped[+cb.dataset.i]).filter(Boolean);
-}
-function refcleanUpdateApplyLbl(){
-  const p=_refcleanPlan, btn=document.getElementById('refcleanApply'); if(!p||!btn) return;
-  const n=p.changes.length+refcleanSelectedOverrides().length;
-  btn.disabled=!n; btn.textContent=n?`Apply (${n})`:'Apply';
-}
-function closeRefCleanup(){ document.getElementById('refcleanOverlay').classList.remove('open'); }
-async function applyRefCleanup(){
-  const p=_refcleanPlan; if(!p) return;
-  const ovr=refcleanSelectedOverrides().map(c=>({...c,notes:c.notes.concat(['Name override'])}));
-  p.changes=p.changes.concat(ovr);
-  p.skipped=p.skipped.filter(s=>!ovr.some(o=>o.id===s.id));
-  if(!p.changes.length) return;
-  const btn=document.getElementById('refcleanApply'); btn.disabled=true; btn.textContent='Saving…';
-  const touched=[];
-  p.changes.forEach(c=>{
-    const r=records.find(x=>x.id===c.id); if(!r) return;
-    Object.entries(c.set).forEach(([k,v])=>{ r[k]=v; });
-    if('shippedBy' in c.set){ r.locked=r.locked||{}; r.locked.shippedBy=true; }
-    saveRecs(r,{skipSync:true}); touched.push(r);
-  });
-  saveRecs();
-  buildChips();renderTable();renderStats();
-  try{
-    if(!spSiteId||!spListId){ try{ await ensureSPIds(); }catch(e){ console.error('ensureSPIds failed during Reference Cleanup:',e); } }
-    if(spSiteId&&spListId) await syncAllToSharePoint(touched);
-    else { setSyncStatus('error','\u26a0 Not connected to SharePoint \u2014 changes saved locally only. Do NOT refresh until this clears.'); toast('Not connected to SharePoint \u2014 saved locally only','e'); }
-  }catch(err){ console.error('Reference cleanup sync:',err); toast('Sync error: '+err.message,'e'); }
-  try{
-    const hdr=['Patient','Job #','Entry ID','Reference Before','Reference After','Changes'];
-    const lines=[hdr.join(',')].concat(p.changes.filter(c=>touched.some(t=>t.id===c.id)).map(c=>[c.patient,c.job,c.entry,c.before,c.after,c.notes.join('; ')].map(csvEsc).join(',')));
-    const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
-    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`MDR_Reference_Cleanup_Completed_${tod()}.csv`;
-    document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
-  }catch(err){ console.error('Reference cleanup CSV:',err); }
-  logAppAction('Reference Cleanup', `Applied: ${touched.length} record(s) updated, ${p.skipped.length} skipped`);
-  await _flushAuditQueue();
-  toast(`✓ Reference Cleanup: ${touched.length} record(s) updated`,'s');
-  btn.textContent='Apply'; closeRefCleanup(); _refcleanPlan=null;
-}
-
-// ══════════════════════════════════
-// TEMPORARY (1.4.21): one-time Brightree sync of the Completed tab.
-// Reads MDR_BT_Sync.csv (built from Brightree's PUEX Line Item Report, patient found via
-// the Sales Order): PUEX ID, PUEX Status, Patient ID, Patient Name, Sched Date, Item,
-// Type, Qty, Serial — one row per line item. Brightree is the source of truth. For every
-// record on the Completed tab (Closed (Brightree) checked):
-//   • its PUEX is Confirmed/Void in Brightree -> stays Completed; status matched (Void:
-//     No Pickup; Confirmed: MDR RCV, No Pickup off); Brightree lines filled in if none
-//     are on file yet.
-//   • its PUEX is still New in Brightree -> back to Active (Closed (Brightree) and
-//     MDR RCV unchecked).
-// Never adds a record. Patient ID must match Brightree's. Preview first; Apply saves;
-// a CSV of what changed downloads after.
-// ══════════════════════════════════
-const BTSYNC_HEADERS=['puex id','puex status','patient id','patient name','sched date','item','type','qty','serial'];
-let _btsyncPlan=null;
-function handleBtSync(e){
-  const f=e.target.files[0]; e.target.value='';
-  if(!f){ toast('No file selected','e'); return; }
-  const reader=new FileReader();
-  reader.onload=ev=>{
-    try{
-      const rows=parseCSV(ev.target.result);
-      const have=Object.keys(rows[0]||{}).map(k=>k.trim().toLowerCase());
-      const missing=BTSYNC_HEADERS.filter(h=>!have.includes(h));
-      if(!rows.length||missing.length){ toast('⚠ Not the BT Sync file — missing column(s): '+(missing.join(', ')||'all'),'e'); return; }
-      logAppAction('BT Sync', `Previewed file: ${f.name}`);
-      _btsyncPlan=btsyncBuildPlan(rows);
-      btsyncRenderPreview(f.name);
-      document.getElementById('btsyncOverlay').classList.add('open');
-    }catch(err){ toast('Error reading file: '+err.message,'e'); console.error('BT Sync:',err); }
-  };
-  reader.onerror=()=>toast('Failed to read file','e');
-  reader.readAsText(f);
-}
-function btsyncBuildPlan(rows){
-  const col=(row,n)=>{const k=Object.keys(row).find(k=>k.trim().toLowerCase()===n);return k?String(row[k]||'').trim():'';};
-  const nid=s=>(s==null?'':String(s)).trim().replace(/\.0+$/,'').replace(/^0+(?=\d)/,'');
-  const map=new Map();
-  rows.forEach(row=>{
-    const id=nid(col(row,'puex id')); if(!id) return;
-    let m=map.get(id);
-    if(!m){ m={status:col(row,'puex status').toLowerCase(),pid:nid(col(row,'patient id')),name:col(row,'patient name'),lines:[]}; map.set(id,m); }
-    const item=col(row,'item'); if(item) m.lines.push({item,type:col(row,'type'),qty:parseInt(col(row,'qty'))||0,serial:col(row,'serial')});
-  });
-  const plan={fill:[],reopen:[],skipped:[],notInFile:[],fileCount:map.size};
-  records.filter(r=>r.confirmed).forEach(r=>{
-    const toks=[...new Set(((r.soIds||'').match(/\b3\d{4}\b/g)||[]).map(nid))];
-    const hits=toks.filter(t=>map.has(t));
-    const label={id:r.id,patient:r.patientName||'(no name)',pid:r.patientId||'',job:r.jobNum||'',puex:(hits.length?hits:toks).join(', ')||'—'};
-    if(!hits.length){ plan.notInFile.push({...label,why:toks.length?'PUEX not in the Brightree report':'No PUEX # in Reference'}); return; }
-    const H=hits.map(t=>map.get(t));
-    const pids=[...new Set(H.map(h=>h.pid).filter(Boolean))];
-    if(pids.length>1){ plan.skipped.push({...label,why:'PUEX #s belong to different patients in Brightree'}); return; }
-    if(r.patientId && pids[0] && nid(r.patientId)!==pids[0]){ plan.skipped.push({...label,why:`Patient ID differs (Brightree: ${pids[0]})`}); return; }
-    const sts=H.map(h=>h.status);
-    const status=sts.includes('new')?'new':sts.every(x=>x==='void')?'void':'confirmed';
-    const set={}, notes=[];
-    if(status==='new'){
-      set.confirmed=false; notes.push('Closed (Brightree) unchecked');
-      if(r.verified){ set.verified=false; notes.push('MDR RCV unchecked'); }
-      plan.reopen.push({...label,status,set,notes}); return;
-    }
-    if(status==='void'&&!r.noPickup){ set.noPickup=true; notes.push('No Pickup'); }
-    if(status==='confirmed'){
-      if(r.noPickup){ set.noPickup=false; notes.push('No Pickup unchecked'); }
-      if(!r.verified){ set.verified=true; notes.push('MDR RCV'); }
-    }
-    if(!r.jobClosed){ set.jobClosed=true; notes.push('Job Closed'); }
-    if(!r.dateReturned){ set.dateReturned=tod(); notes.push('Date Returned'); }
-    let resolvedPieces=null;
-    if(!(Array.isArray(r.resolvedPieces)&&r.resolvedPieces.length)){
-      const agg=new Map();
-      H.forEach(h=>h.lines.forEach(l=>{
-        const type=normPieceType(l.type), key=l.item.toLowerCase()+'|'+type+'|'+(l.serial||'').toLowerCase();
-        const p=agg.get(key); if(p) p.expectedQty+=l.qty;
-        else agg.set(key,{id:gid(),name:l.item,type,expectedQty:l.qty,receivedQty:null,checked:false,fromSource:true,serialNum:l.serial||'',memoryDownload:false});
-      }));
-      if(agg.size){ resolvedPieces=[...agg.values()]; notes.push('Brightree lines: '+resolvedPieces.map(p=>`${p.name} ×${p.expectedQty}`).join('; ')); }
-    }
-    if(notes.length) plan.fill.push({...label,status,set,resolvedPieces,notes});
-  });
-  return plan;
-}
-function btsyncRenderPreview(fname){
-  const p=_btsyncPlan, body=document.getElementById('btsyncBody');
-  const row=c=>`<tr><td>${esc(c.patient)}</td><td>${esc(c.pid||'—')}</td><td>${esc(c.job||'—')}</td><td>${esc(c.puex)}</td><td>${esc(c.status?c.status.charAt(0).toUpperCase()+c.status.slice(1):'')}</td><td>${esc(c.notes?c.notes.join(', '):c.why)}</td></tr>`;
-  const table=(title,list)=>list.length?`<div style="font-size:12px;font-weight:700;margin:10px 0 4px;">${title} (${list.length})</div><div style="max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:6px;"><table class="puexbf-t"><tr><th>Patient</th><th>PID</th><th>Job #</th><th>PUEX</th><th>Brightree</th><th>Details</th></tr>${list.map(row).join('')}</table></div>`:'';
-  body.innerHTML=`
-    <div style="font-size:12px;color:var(--text2);line-height:1.6;">
-      File: <b>${esc(fname)}</b> · ${p.fileCount} PUEX #s · checks every record on the Completed tab<br>
-      <b>${p.fill.length}</b> Completed record(s) will be updated to match Brightree (status and/or missing Brightree lines).<br>
-      <b>${p.reopen.length}</b> record(s) go back to Active — Brightree still shows their PUEX as New.<br>
-      <b>${p.skipped.length}</b> skipped (patient didn't match). <b>${p.notInFile.length}</b> listed only (PUEX not in the report).<br>
-      No records will be added.
-    </div>
-    ${table('Will update (stays Completed)',p.fill)}
-    ${table('Back to Active (Brightree still New)',p.reopen)}
-    ${table('Skipped, patient did not match',p.skipped)}
-    ${table('Not checked, PUEX not in the report',p.notInFile)}`;
-  const n=p.fill.length+p.reopen.length, btn=document.getElementById('btsyncApply');
-  btn.disabled=!n; btn.textContent=n?`Apply (${n})`:'Apply';
-}
-function closeBtSync(){ document.getElementById('btsyncOverlay').classList.remove('open'); }
-async function applyBtSync(){
-  const p=_btsyncPlan; if(!p) return;
-  const all=p.fill.concat(p.reopen); if(!all.length) return;
-  const btn=document.getElementById('btsyncApply'); btn.disabled=true; btn.textContent='Saving…';
-  const touched=[];
-  all.forEach(c=>{
-    const r=records.find(x=>x.id===c.id); if(!r) return;
-    Object.entries(c.set).forEach(([k,v])=>{ r[k]=v; });
-    if(c.resolvedPieces) r.resolvedPieces=c.resolvedPieces;
-    saveRecs(r,{skipSync:true}); touched.push(r);
-  });
-  saveRecs();
-  buildChips();renderTable();renderStats();
-  try{
-    if(!spSiteId||!spListId){ try{ await ensureSPIds(); }catch(e){ console.error('ensureSPIds failed during BT Sync:',e); } }
-    if(spSiteId&&spListId) await syncAllToSharePoint(touched);
-    else { setSyncStatus('error','⚠ Not connected to SharePoint — changes saved locally only. Do NOT refresh until this clears.'); toast('Not connected to SharePoint — saved locally only','e'); }
-  }catch(err){ console.error('BT Sync sync:',err); toast('Sync error: '+err.message,'e'); }
-  try{
-    const hdr=['Patient','Patient ID','Job #','PUEX','Brightree Status','Result','Changes'];
-    const lines=[hdr.join(',')].concat(all.filter(c=>touched.some(t=>t.id===c.id)).map(c=>[c.patient,c.pid,c.job,c.puex,c.status,c.status==='new'?'Back to Active':'Stays Completed',c.notes.join('; ')].map(csvEsc).join(',')));
-    const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
-    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`MDR_BT_Sync_Completed_${tod()}.csv`;
-    document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
-  }catch(err){ console.error('BT Sync CSV:',err); }
-  logAppAction('BT Sync', `Applied: ${p.fill.length} updated, ${p.reopen.length} back to Active, ${p.skipped.length} skipped`);
-  await _flushAuditQueue();
-  toast(`✓ BT Sync: ${p.fill.length} updated, ${p.reopen.length} back to Active`,'s');
-  btn.textContent='Apply'; closeBtSync(); _btsyncPlan=null;
 }
 
 function handleLoadConfirmedVoid(e){
@@ -7514,12 +7443,19 @@ async function ensureSPIds(){
   if(!spListId) throw new Error('ExchangeRecords list not found');
   // 1.4.16: only send ShippedBy once that SharePoint column exists, so saves never
   // fail with "field not recognized" before the column has been added.
+  // 1.5.6: same guard as ShippedBy above — only send ExchKey/DateTimeAdded/DateTimeUpdated
+  // once those SharePoint columns actually exist, so saves never fail with "field not
+  // recognized" on a tenant that hasn't added them yet.
   try{
     const cols = await gGet(`/sites/${spSiteId}/lists/${spListId}/columns?$select=name&$top=200`);
     spHasShippedBy = (cols.value||[]).some(c=>c.name==='ShippedBy');
-  }catch(e){ spHasShippedBy=false; }
+    spHasExchKeyCols = (cols.value||[]).some(c=>c.name==='ExchKey')
+      && (cols.value||[]).some(c=>c.name==='DateTimeAdded')
+      && (cols.value||[]).some(c=>c.name==='DateTimeUpdated');
+  }catch(e){ spHasShippedBy=false; spHasExchKeyCols=false; }
 }
 let spHasShippedBy=false;
+let spHasExchKeyCols=false;
 
 function spToRec(item){
   const f = item.fields || {};
@@ -7545,6 +7481,10 @@ function spToRec(item){
     jobClosed: fbool('JobClosed'), verified: fbool('Verified'), confirmed: fbool('Confirmed'),
     noPickup: fbool('NoPickup'),
     entryId: fv('EntryId'), shippedBy: fv('ShippedBy'), locked,
+    // 1.5.6: ExchKey (Power BI's PID-PUEX-ENTRY-TRACKING identity key) and the two
+    // tracking timestamps. DateTimeAdded/DateTimeUpdated are full date+time values
+    // (unlike the date-only fdate() fields above), so read the raw value as-is.
+    exchKey: fv('ExchKey'), dateTimeAdded: fv('DateTimeAdded'), dateTimeUpdated: fv('DateTimeUpdated'),
     pieces, resolvedPieces, matchReasons, pendingResolved,
     hasMemoryDownload: pieces.some(p=>p.memoryDownload)
   };
@@ -7559,6 +7499,14 @@ function recToSP(r){
     MdrNotes: r.mdrNotes||'', JobClosed: !!r.jobClosed,
     Verified: !!r.verified, Confirmed: !!r.confirmed, NoPickup: !!r.noPickup,
     EntryId: r.entryId||'', ...(spHasShippedBy?{ShippedBy: r.shippedBy||''}:{}), Source: r.source||'daily',
+    // 1.5.6: DateTimeAdded/DateTimeUpdated are required columns in SharePoint, so always
+    // send a value once the columns exist — fall back to "now" for a record that predates
+    // this feature and has neither stamped yet, rather than leaving a required field blank.
+    ...(spHasExchKeyCols?{
+      ExchKey: r.exchKey||'',
+      DateTimeAdded: r.dateTimeAdded||r.dateTimeUpdated||new Date().toISOString(),
+      DateTimeUpdated: r.dateTimeUpdated||r.dateTimeAdded||new Date().toISOString(),
+    }:{}),
     Pieces: serPieces(r.pieces||[]), LockedFields: JSON.stringify(r.locked||{}),
     // Completed tab's own fields — see the data-model comment up top and the
     // "Completed Tab Fixes & Questions" doc, Q2, for the ResolvedPieces/MatchReasons
@@ -8134,8 +8082,8 @@ async function saveLockEditAllowlist(list){
   }
 }
 
-// 1.5.0: toolbar menu holding Load CSV / Ref Cleanup / BT Sync / GitHub / Account
-// Settings (previously five separate buttons). Closes on an outside click.
+// 1.5.0: toolbar menu holding Load CSV / GitHub / Account Settings (previously five
+// separate buttons; Ref Cleanup and BT Sync removed in 1.5.6). Closes on an outside click.
 function toggleSettingsMenu(e){
   if(e) e.stopPropagation();
   const p=document.getElementById('settingsMenuPanel');

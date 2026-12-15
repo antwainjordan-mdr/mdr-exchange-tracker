@@ -1,6 +1,6 @@
 # MDR Exchange Tracker
 
-**Version:** `1.5.5` (December 13, 2026)
+**Version:** `1.6.3` (December 15, 2026)
 **Owner:** Antwain Jordan, Medical Resources Inc. (MDR)
 **Live site:** https://antwainjordan-mdr.github.io/mdr-exchange-tracker/
 
@@ -213,6 +213,24 @@ There's no "unlimited length" toggle to look for — that setting only exists fo
 - App registration redirect URI must be listed under the **Single-page application** platform (it already is): `https://antwainjordan-mdr.github.io/mdr-exchange-tracker/`
 - Delegated permissions needed: `User.Read`, `Sites.ReadWrite.All` (admin consent already granted, including for SGI). `offline_access` is requested at sign-in and needs no extra consent step.
 - **Implicit grant** (access tokens / ID tokens) is no longer used by the app. Leave it enabled until MDR and an SGI guest account have both signed in on this build, then uncheck both boxes under Authentication.
+
+## Changes in `1.6.3`
+
+- Bug fix / correction (ExchKey, corrects 1.6.0–1.6.1): the rule for a resolved Patient ID or tracking number in the key was wrong. A placeholder (`PIDerr`/`XXXXXXX`) turning into a real value is still the same record and still updates in place, same as before. But a real value changing to a **different** real value — for example SGI creating a brand new Job # because the first attempt failed, or a genuinely different Patient ID showing up on the same PUEX/Entry — is **not** the same record. It now correctly creates a new one and shows up in the Rebookings/Conflicts review, the same way a conflicting Job # has always been handled, instead of silently overwriting the existing record's Job # or Patient ID with a value that actually belongs to a different booking or a different patient. A value that reverts back to a placeholder on a later refresh (Power BI's export doesn't keep history) is still ignored either way, as fixed in 1.6.2 — that part was already correct.
+
+## Changes in `1.6.2`
+
+- Bug fix (ExchKey follow-up to 1.6.1): the Job # field itself was already protected from a reverted/blank value, but the stored ExchKey string wasn't, since Power BI's export is a snapshot, not a kept history, a later load could in theory momentarily report the Patient ID or tracking number as unresolved again even after a real value had already been seen, and the stored key would have quietly shown that placeholder again. Fixed: a resolved Patient ID or tracking number in the stored key can no longer regress back to its own placeholder, only a genuine real-to-real change (e.g. an actual new job after a failed first attempt) still updates it.
+
+## Changes in `1.6.1`
+
+- Bug fix (ExchKey follow-up to 1.6.0): if a first job attempt failed and SGI created a brand new Job # for the exact same PUEX/Entry, the record's Job # was staying stuck on the old, abandoned one, only the internal ExchKey was quietly refreshing, not the Job # field itself. Job # now updates to the new value immediately, the same way Pickup Date already tracks source changes, whenever a row is confirmed to be the same PUEX+Entry event by ExchKey. A genuinely different booking (no matching key, caught by the older patient/reference rules instead) is unaffected, that still stays separate, as before.
+
+## Changes in `1.6.0`
+
+- New: records now identify themselves using Power BI's own stable ExchKey (built from Brightree's PUEX ID and Appsmith's Entry ID) instead of only guessing from patient name, reference numbers, and Job #. Once a row carries this key, it becomes the primary way that row is matched to an existing record, the old patient/reference/Job# matching only kicks in as a fallback for older records that don't have a key yet (they get one stamped on automatically the first time they match). The Patient ID and Job # portions of the key can still change in place without creating a duplicate record. Requires three new SharePoint columns: `ExchKey`, `DateTimeAdded`, `DateTimeUpdated`.
+- New: every record now tracks when it was first added and when it was last updated. The added time is stamped once and never changes; the updated time refreshes every time something about the record actually changes.
+- Removed: the two leftover one-time tools in the Settings menu, Ref Cleanup and BT Sync. Both were explicitly temporary (from versions 1.4.17 and 1.4.21) and had long since served their purpose.
 
 ## Changes in `1.5.5`
 
