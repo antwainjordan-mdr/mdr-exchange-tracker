@@ -1,6 +1,6 @@
 # MDR Exchange Tracker
 
-**Version:** `1.6.3` (December 15, 2026)
+**Version:** `1.7.0` (December 16, 2026)
 **Owner:** Antwain Jordan, Medical Resources Inc. (MDR)
 **Live site:** https://antwainjordan-mdr.github.io/mdr-exchange-tracker/
 
@@ -213,6 +213,10 @@ There's no "unlimited length" toggle to look for — that setting only exists fo
 - App registration redirect URI must be listed under the **Single-page application** platform (it already is): `https://antwainjordan-mdr.github.io/mdr-exchange-tracker/`
 - Delegated permissions needed: `User.Read`, `Sites.ReadWrite.All` (admin consent already granted, including for SGI). `offline_access` is requested at sign-in and needs no extra consent step.
 - **Implicit grant** (access tokens / ID tokens) is no longer used by the app. Leave it enabled until MDR and an SGI guest account have both signed in on this build, then uncheck both boxes under Authentication.
+
+## Changes in `1.7.0`
+
+- New: Patient ID ↔ Patient Name auto-fill in Add/Edit Record. Typing 3+ digits of a Patient ID shows a live dropdown of matching patients from everything already loaded (e.g. typing "170" shows 17000 - Peterson, Michael, 17001 - Jordan, Antwain, and so on); typing 3+ letters into Patient Name does the same, matching the first 3 letters of a first or last name only (never a middle-of-the-name match). Picking an entry fills both fields and locks the other one so they can't be changed separately afterward — click the 🔗 next to the locked field to clear both and search again. A user on the lock-edit allowlist can still edit either field regardless. If you finish typing a Patient ID without picking from the dropdown: a single match still fills in the name automatically; more than one different name on file for that ID leaves Name for you to type instead of guessing; no history at all for that ID fills Name with "PIDerr" so it's clear the lookup ran and came up empty rather than not firing at all. An already-typed, real-looking name is never silently overwritten. A one-time cleanup also backfilled Patient Name on every existing record that was still blank/"Unknown," wherever its Patient ID resolves to exactly one name already on file — anything ambiguous, or with no history, was left exactly as it was.
 
 ## Changes in `1.6.3`
 

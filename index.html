@@ -7,7 +7,7 @@
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MDR Exchange Tracker</title>
-<meta name="version" content="1.6.3">
+<meta name="version" content="1.7.0">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -439,7 +439,7 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
 .mftr{padding:12px 18px;border-top:1px solid var(--border);display:flex;gap:7px;justify-content:flex-end;}
 .closebtn{background:none;border:none;color:var(--text2);cursor:pointer;padding:3px;border-radius:5px;}
 .closebtn:hover{background:var(--surface2);color:var(--text);}
-.fg{display:flex;flex-direction:column;gap:4px;}
+.fg{display:flex;flex-direction:column;gap:4px;position:relative;}
 .flabel{font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;}
 .finput{background:var(--surface2);border:1px solid var(--border);border-radius:7px;padding:8px 11px;color:var(--text);font-family:var(--font-main);font-size:12px;outline:none;width:100%;}
 .finput:focus{border-color:var(--accent);}
@@ -447,6 +447,16 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
 .finput:disabled{opacity:.5;cursor:not-allowed;}
 .frow{display:grid;grid-template-columns:1fr 1fr;gap:11px;}
 .flocked{background:var(--lock-bg);border:1px solid var(--border);border-radius:7px;padding:8px 11px;color:var(--text2);font-size:12px;display:flex;align-items:center;gap:6px;min-height:38px;}
+/* 1.7.0: Patient ID <-> Name type-ahead (Add/Edit Record modal) */
+.pidd-list{display:none;position:absolute;top:100%;left:0;right:0;margin-top:3px;background:var(--surface2);border:1px solid var(--border);border-radius:7px;max-height:180px;overflow-y:auto;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.35);}
+.pidd-list.open{display:block;}
+.pidd-opt{padding:7px 10px;font-size:12px;color:var(--text);cursor:pointer;border-bottom:1px solid var(--border);}
+.pidd-opt:last-child{border-bottom:none;}
+.pidd-opt:hover{background:var(--surface3);}
+.pidd-opt b{color:var(--accent);}
+.pidd-empty{padding:7px 10px;font-size:11px;color:var(--text3);}
+.pick-lock{cursor:pointer;}
+.pick-lock:hover{border-color:var(--accent);}
 .psel-list{display:flex;flex-direction:column;gap:3px;max-height:180px;overflow-y:auto;}
 .popt{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:6px 9px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);cursor:pointer;user-select:none;}
 .popt:hover{border-color:var(--accent);}
@@ -805,11 +815,11 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
     </div>
     <div class="mbody">
       <div class="frow mdr-modal-only">
-        <div class="fg"><label class="flabel"><span class="mlink" data-mlink="orders" title="Open Patient Orders in Brightree">Patient ID</span></label><div id="m-patientId-lock" class="flocked" style="display:none"><span>🔒</span><span id="m-patientId-lockval"></span></div><input type="text" class="finput" id="m-patientId" placeholder="e.g. 18366"></div>
+        <div class="fg"><label class="flabel"><span class="mlink" data-mlink="orders" title="Open Patient Orders in Brightree">Patient ID</span></label><div id="m-patientId-lock" class="flocked" style="display:none"><span>🔒</span><span id="m-patientId-lockval"></span></div><div id="m-patientId-picklock" class="flocked pick-lock" style="display:none" onclick="clearPatientPick()" title="Resolved from Patient Name — click to clear and search again"><span>🔗</span><span id="m-patientId-picklockval"></span><span style="margin-left:auto;color:var(--text3);">✕</span></div><input type="text" class="finput" id="m-patientId" placeholder="e.g. 18366" autocomplete="off" oninput="onPatientIdInput()" onblur="onPatientIdBlur()"><div class="pidd-list" id="m-patientId-dd"></div></div>
         <div class="fg"><label class="flabel">Reference <span style="color:var(--red);font-size:9px">*required</span></label><div id="m-refchips" class="refchips"></div><div id="m-soIds-lock" class="flocked" style="display:none"><span>🔒</span><span id="m-soIds-lockval"></span></div><input type="text" class="finput" id="m-soIds" placeholder="e.g. 122682, 34952" oninput="renderRefChips()"></div>
       </div>
       <div class="frow mdr-modal-only">
-        <div class="fg"><label class="flabel"><span class="mlink" data-mlink="contacts" title="Open Patient Contacts in Brightree">Patient Name</span></label><div id="m-patientName-lock" class="flocked" style="display:none"><span>🔒</span><span id="m-patientName-lockval"></span></div><input type="text" class="finput" id="m-patientName" placeholder="Last, First"></div>
+        <div class="fg"><label class="flabel"><span class="mlink" data-mlink="contacts" title="Open Patient Contacts in Brightree">Patient Name</span></label><div id="m-patientName-lock" class="flocked" style="display:none"><span>🔒</span><span id="m-patientName-lockval"></span></div><div id="m-patientName-picklock" class="flocked pick-lock" style="display:none" onclick="clearPatientPick()" title="Resolved from Patient ID — click to clear and search again"><span>🔗</span><span id="m-patientName-picklockval"></span><span style="margin-left:auto;color:var(--text3);">✕</span></div><input type="text" class="finput" id="m-patientName" placeholder="Last, First" autocomplete="off" oninput="onPatientNameInput()" onblur="onPatientNameBlur()"><div class="pidd-list" id="m-patientName-dd"></div></div>
         <div class="fg"><label class="flabel">Job # <span style="color:var(--red);font-size:9px">*required</span></label><div id="m-jobNum-lock" class="flocked" style="display:none"><span>🔒</span><span id="m-jobNum-lockval"></span></div><input type="text" class="finput" id="m-jobNum" placeholder="e.g. 3946548"></div>
       </div>
       <div class="frow mdr-modal-only">
@@ -1413,8 +1423,8 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.6.3';
-const BUILD_DATE = '2026-12-15';
+const VERSION = '1.7.0';
+const BUILD_DATE = '2026-12-16';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
 // Shown as v + VERSION, with the full version + build date in the title tooltip.
@@ -1428,6 +1438,13 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.7.0',
+    date:'Dec 16, 2026',
+    items:[
+      "New: Patient ID ↔ Patient Name auto-fill in Add/Edit Record (built from the \"Patient ID → Name Auto-Fill Spec\" doc). Typing 3+ digits of a Patient ID now shows a live dropdown of matching patients from everything already loaded (e.g. \"170\" → 17000 - Peterson, Michael, 17001 - Jordan, Antwain, …); typing 3+ letters into Patient Name does the same, matching the first 3 letters of a first or last name. Picking an entry fills both fields and locks the other one so they can't drift apart (click the 🔗 to clear and search again) — a lock-edit-allowlist user can still edit either regardless. Finishing a Patient ID with no match picked: if it matches exactly one known patient, Name fills in automatically; if it matches more than one different name on file, Name is left for you to type instead of guessing; if it has no history at all, Name fills with \"PIDerr\" so it's clear the lookup ran and came up empty, not that it silently didn't fire. An already-typed real-looking name is never overwritten. One-time cleanup backfilled Patient Name on every existing record that was still blank/\"Unknown\" wherever its Patient ID resolves to exactly one name on file; anything ambiguous or with no history was left alone.",
+    ],
+  },
   {
     version:'1.6.3',
     date:'Dec 15, 2026',
@@ -5907,6 +5924,225 @@ function removePieceInline(rid,pid){
 }
 
 // ══════════════════════════════════
+//  PATIENT ID ↔ NAME TYPE-AHEAD (1.7.0, Add/Edit Record modal only — NOT the quick
+//  "+Add Item" popup, which only adds pieces to a record that already exists and never
+//  touches Patient ID/Name. Built from "Exchange Tracker: Patient ID → Name Auto-Fill
+//  Spec" (Claude Doc), Q1-Q8.
+//
+//  Data source (Q2/Q8): loadFromSharePoint() already pulls the ENTIRE ExchangeRecords
+//  list into the in-memory `records` array on every login/refresh (no date limit — the
+//  Month/Custom filter only controls what's shown in the table). So the lookup table is
+//  just a fresh scan of `records`, rebuilt the instant the modal opens — no separate
+//  SharePoint query, no 6/12/18-month cache tiers, no "Load more" button needed.
+//
+//  Trigger (Q1): live, as either field is typed — Patient ID filters after the 3rd
+//  digit; Patient Name filters after the 3rd letter, matching only the first 3 letters
+//  of a candidate's first name OR last name (never a middle-of-the-name substring).
+//
+//  Mutual lock (Q4): picking an entry from one field's dropdown (or an unambiguous
+//  blur-time resolve on Patient ID, Q5) sets BOTH fields and locks the OTHER one, so
+//  they can't drift apart once paired. A lock-edit-allowlist user (canEditLocked(), Q6)
+//  is never soft-locked. Clicking the lock (🔗) clears both fields to search again.
+//
+//  Conflicting history (Q3): if a Patient ID has more than one distinct real name on
+//  file, it's flagged instead of guessed — the live blur-resolve just warns and leaves
+//  Name for the person to type; the picker itself always lists each (ID, Name) pair as
+//  its own separate, explicitly-clickable row, so an ambiguous ID is never silently
+//  auto-resolved to the wrong one.
+// ══════════════════════════════════
+let _patientLookupMap = null;   // normIdStr(patientId) -> Set of distinct real names on file
+let _patientPickLock = {patientId:false, patientName:false};
+let _pidMatches = [];
+let _nameMatches = [];
+
+function buildPatientLookup(){
+  const map = new Map();
+  for(const r of records){
+    const nm = (r.patientName||'').trim();
+    if(!nm || nm.toLowerCase()==='unknown') continue;
+    for(const id of splitIdList(r.patientId)){
+      if(!id) continue;
+      if(!map.has(id)) map.set(id, new Set());
+      map.get(id).add(nm);
+    }
+  }
+  return map;
+}
+
+// Name is stored "Last, First" (see the field's own placeholder) — split once so the
+// Q4 first-3-letters rule can check first name and last name independently.
+function splitPatientName(nm){
+  const s = (nm||'').trim();
+  const i = s.indexOf(',');
+  if(i<0) return {last:s, first:''};
+  return {last:s.slice(0,i).trim(), first:s.slice(i+1).trim()};
+}
+
+function resetPatientPicker(){
+  _patientLookupMap = buildPatientLookup();
+  _patientPickLock = {patientId:false, patientName:false};
+  _pidMatches = []; _nameMatches = [];
+  ['patientId','patientName'].forEach(f=>{
+    const lockDiv=document.getElementById(`m-${f}-picklock`);
+    const dd=document.getElementById(`m-${f}-dd`);
+    if(lockDiv) lockDiv.style.display='none';
+    if(dd){ dd.classList.remove('open'); dd.innerHTML=''; }
+  });
+}
+
+function hidePickDropdown(field){
+  const dd = document.getElementById(`m-${field}-dd`);
+  if(dd) dd.classList.remove('open');
+}
+
+function lockPatientPick(field, val){
+  if(canEditLocked()) return; // Q6: superadmin can still edit either, never soft-locked
+  _patientPickLock[field] = true;
+  const inp = document.getElementById(`m-${field}`);
+  const lockDiv = document.getElementById(`m-${field}-picklock`);
+  const lockVal = document.getElementById(`m-${field}-picklockval`);
+  if(inp) inp.style.display='none';
+  if(lockDiv) lockDiv.style.display='flex';
+  if(lockVal) lockVal.textContent = val||'—';
+}
+
+function clearPatientPick(){
+  _patientPickLock.patientId=false; _patientPickLock.patientName=false;
+  ['patientId','patientName'].forEach(f=>{
+    const inp=document.getElementById(`m-${f}`);
+    const lockDiv=document.getElementById(`m-${f}-picklock`);
+    if(lockDiv) lockDiv.style.display='none';
+    if(inp){ inp.style.display=''; inp.value=''; }
+  });
+}
+
+function onPatientIdInput(){
+  const q = normIdStr(document.getElementById('m-patientId').value);
+  const dd = document.getElementById('m-patientId-dd');
+  if(q.length<3){ dd.classList.remove('open'); dd.innerHTML=''; _pidMatches=[]; return; }
+  const map = _patientLookupMap || (_patientLookupMap = buildPatientLookup());
+  _pidMatches = [];
+  outer:
+  for(const [id,namesSet] of map){
+    if(!id.startsWith(q)) continue;
+    for(const nm of namesSet){
+      _pidMatches.push({id,name:nm});
+      if(_pidMatches.length>=8) break outer;
+    }
+  }
+  if(!_pidMatches.length){
+    dd.innerHTML = '<div class="pidd-empty">No matching Patient ID on file</div>';
+  } else {
+    dd.innerHTML = _pidMatches.map((m,i)=>
+      `<div class="pidd-opt" data-idx="${i}" onmousedown="pickPatientFromId(this)"><b>${esc(m.id.slice(0,q.length))}</b>${esc(m.id.slice(q.length))} - ${esc(m.name)}</div>`
+    ).join('');
+  }
+  dd.classList.add('open');
+}
+
+function pickPatientFromId(el){
+  const m = _pidMatches[+el.dataset.idx];
+  if(!m) return;
+  document.getElementById('m-patientId').value = m.id;
+  document.getElementById('m-patientName').value = m.name;
+  hidePickDropdown('patientId');
+  lockPatientPick('patientName', m.name);
+}
+
+function onPatientNameInput(){
+  const q = document.getElementById('m-patientName').value.replace(/[^a-zA-Z]/g,'').toLowerCase();
+  const dd = document.getElementById('m-patientName-dd');
+  if(q.length<3){ dd.classList.remove('open'); dd.innerHTML=''; _nameMatches=[]; return; }
+  const map = _patientLookupMap || (_patientLookupMap = buildPatientLookup());
+  _nameMatches = [];
+  const seen = new Set();
+  outer:
+  for(const [id,namesSet] of map){
+    for(const nm of namesSet){
+      const key = id+'|'+nm; if(seen.has(key)) continue;
+      const {last,first} = splitPatientName(nm);
+      const lastL = last.toLowerCase().replace(/[^a-z]/g,'');
+      const firstL = first.toLowerCase().replace(/[^a-z]/g,'');
+      if(lastL.startsWith(q) || firstL.startsWith(q)){
+        seen.add(key);
+        _nameMatches.push({id,name:nm});
+        if(_nameMatches.length>=8) break outer;
+      }
+    }
+  }
+  if(!_nameMatches.length){
+    dd.innerHTML = '<div class="pidd-empty">No matching patient on file</div>';
+  } else {
+    dd.innerHTML = _nameMatches.map((m,i)=>
+      `<div class="pidd-opt" data-idx="${i}" onmousedown="pickPatientFromName(this)">${esc(m.name)} - ${esc(m.id)}</div>`
+    ).join('');
+  }
+  dd.classList.add('open');
+}
+
+function pickPatientFromName(el){
+  const m = _nameMatches[+el.dataset.idx];
+  if(!m) return;
+  document.getElementById('m-patientId').value = m.id;
+  document.getElementById('m-patientName').value = m.name;
+  hidePickDropdown('patientName');
+  lockPatientPick('patientId', m.id);
+}
+
+function onPatientNameBlur(){ hidePickDropdown('patientName'); }
+
+function onPatientIdBlur(){
+  hidePickDropdown('patientId');
+  if(_patientPickLock.patientId || _patientPickLock.patientName) return; // already resolved via a pick
+  const pidEl = document.getElementById('m-patientId');
+  const nameEl = document.getElementById('m-patientName');
+  const pid = normIdStr(pidEl.value);
+  if(!pid) return;
+  const nmNow = (nameEl.value||'').trim();
+  if(nmNow && nmNow.toLowerCase()!=='unknown') return; // Q4: never silently overwrite a real-looking typed name
+  const map = _patientLookupMap || (_patientLookupMap = buildPatientLookup());
+  const names = map.get(pid);
+  if(names && names.size===1){
+    const nm = [...names][0];
+    nameEl.value = nm;
+    lockPatientPick('patientName', nm);
+  } else if(names && names.size>1){
+    toast('Multiple past names found for Patient ID '+pid+' — enter the Patient Name manually','e'); // Q3
+  } else {
+    nameEl.value = 'PIDerr'; // Q5: genuinely no history on file for this Patient ID
+  }
+}
+
+// One-time cleanup (1.7.0, Q7-B): backfill Patient Name from Patient ID history on every
+// existing record that's still blank/"Unknown", same self-healing pattern as the other
+// migrations below. Only fills in an UNAMBIGUOUS match (Q3) — an ID with more than one
+// distinct historical name, or none at all, is left exactly as-is.
+function backfillUnknownPatientNames(recs){
+  const map = buildPatientLookup();
+  const fixed = [];
+  for(const r of recs){
+    const nm = (r.patientName||'').trim();
+    if(nm && nm.toLowerCase()!=='unknown') continue;
+    const ids = splitIdList(r.patientId);
+    if(!ids.length) continue;
+    let resolved = null, ambiguous = false;
+    for(const id of ids){
+      const names = map.get(id);
+      if(!names || !names.size) continue;
+      if(names.size>1){ ambiguous = true; break; }
+      const only = [...names][0];
+      if(resolved===null) resolved = only;
+      else if(resolved!==only){ ambiguous = true; break; }
+    }
+    if(ambiguous || !resolved) continue;
+    r.patientName = resolved;
+    r._dirty = true;
+    fixed.push(r);
+  }
+  return fixed;
+}
+
+// ══════════════════════════════════
 //  MODAL
 // ══════════════════════════════════
 // ─────────────────────────────────────
@@ -5949,6 +6185,7 @@ function setModalField(fname,rec){
 
 function openAddModal(){
   document.querySelector('.modal')?.classList.remove('sgi-modal'); // Full modal for new records
+  resetPatientPicker();
   const db = document.getElementById('m-delete-btn');
   if(db) db.style.display = 'none'; // no delete on new records
   editId=null;
@@ -6502,6 +6739,7 @@ function popupAddToLib(){
 
 function openEditModal(id){
   document.querySelector('.modal')?.classList.remove('sgi-modal');
+  resetPatientPicker();
   const db = document.getElementById('m-delete-btn');
   if(db) db.style.display = isMDR() ? '' : 'none';
   // MDR Notes: readonly for SGI
@@ -7643,6 +7881,14 @@ async function loadFromSharePoint(){
         localStorage.setItem('mdr_v5', JSON.stringify(records));
         console.log(`[MDR] Duplicate piece cleanup: merged same-named lines on ${dupRecs.length} existing record(s)`);
         syncAllToSharePoint(dupRecs).catch(e=>console.error('Duplicate piece fix sync failed:',e));
+      }
+      // One-time cleanup (1.7.0, Q7-B): backfill Patient Name from Patient ID history —
+      // see backfillUnknownPatientNames(). Self-healing, same pattern as the cleanups above.
+      const pidNameRecs = backfillUnknownPatientNames(records);
+      if(pidNameRecs.length){
+        localStorage.setItem('mdr_v5', JSON.stringify(records));
+        console.log(`[MDR] Patient Name backfill: filled in ${pidNameRecs.length} existing record(s) from Patient ID history`);
+        syncAllToSharePoint(pidNameRecs).catch(e=>console.error('Patient Name backfill sync failed:',e));
       }
       // Retry any deletes that haven't confirmed yet, same reasoning as the edit retry above.
       if(pendingDeletes.length){
