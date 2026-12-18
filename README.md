@@ -1,6 +1,6 @@
 # MDR Exchange Tracker
 
-**Version:** `1.7.2` (December 18, 2026)
+**Version:** `1.7.4` (December 18, 2026)
 **Owner:** Antwain Jordan, Medical Resources Inc. (MDR)
 **Live site:** https://antwainjordan-mdr.github.io/mdr-exchange-tracker/
 
@@ -213,6 +213,15 @@ There's no "unlimited length" toggle to look for — that setting only exists fo
 - App registration redirect URI must be listed under the **Single-page application** platform (it already is): `https://antwainjordan-mdr.github.io/mdr-exchange-tracker/`
 - Delegated permissions needed: `User.Read`, `Sites.ReadWrite.All` (admin consent already granted, including for SGI). `offline_access` is requested at sign-in and needs no extra consent step.
 - **Implicit grant** (access tokens / ID tokens) is no longer used by the app. Leave it enabled until MDR and an SGI guest account have both signed in on this build, then uncheck both boxes under Authentication.
+
+## Changes in `1.7.4`
+
+- Completed tab: added an always-visible "Showing X of Y records" line above the table, separate from the "Loading more..." row that only exists briefly inside it - so it's never ambiguous whether everything has actually finished loading or there's genuinely more further down. Also loads 100 rows at a time instead of 25, and starts loading the next batch well before you actually scroll to the bottom, so continuous scrolling should feel noticeably less stop-and-go.
+
+## Changes in `1.7.3`
+
+- Fix: the Completed tab's stat bar was still showing the Active tab's badges (Incomplete, Pending, Partial, Processing, Complete, No Pick up, 1:1 Match, Memory Download), none of which mean anything once a job is Confirmed/Void. It now shows Fulfilled / Satisfied / Abandoned counts (plus No Match if any), matching the Match column already shown in the table, scoped to the same search box and Pending Review toggle as the rows on screen.
+- Confirmed the Completed tab's "load more as you scroll" is working as designed - it loads 25 rows at a time, sorted by Drop Off date, independent of the Month/Custom date filter (that filter only applies to the Active tab) - but there was no visible loading indicator, so it could look stuck partway through. No code change made there yet; flag it again if it's still not obvious while scrolling.
 
 ## Changes in `1.7.2`
 

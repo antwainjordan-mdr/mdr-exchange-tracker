@@ -7,7 +7,7 @@
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MDR Exchange Tracker</title>
-<meta name="version" content="1.7.2">
+<meta name="version" content="1.7.4">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -772,6 +772,11 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
      follow-up. No checkboxes, no inputs, no Select All — every cell here is plain text.
      See toggleCompletedView() / buildCompletedCompare() / renderCompletedTable(). -->
 <div class="twrap" id="completedWrap" style="display:none">
+  <!-- Always-visible running count, separate from the transient "Loading more…" row
+       that only exists briefly inside the table body — see renderCompletedTable().
+       Exists so it's never ambiguous whether more records are still loading further
+       down vs. whether that's genuinely everything there is. -->
+  <div id="completedCountBar" style="font-size:11px;color:var(--text3);padding:4px 2px 8px;"></div>
   <table>
     <thead>
       <tr>
@@ -1424,7 +1429,7 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.7.2';
+const VERSION = '1.7.4';
 const BUILD_DATE = '2026-12-18';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
@@ -1439,6 +1444,21 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.7.4',
+    date:'Dec 18, 2026',
+    items:[
+      "Completed tab: added an always-visible \"Showing X of Y records\" line above the table, separate from the \"Loading more…\" row that only exists briefly inside it — so it's never ambiguous whether everything has actually finished loading or there's genuinely more further down. Also loads 100 rows at a time instead of 25, and starts loading the next batch well before you actually scroll to the bottom, so continuous scrolling should feel noticeably less stop-and-go.",
+    ],
+  },
+  {
+    version:'1.7.3',
+    date:'Dec 18, 2026',
+    items:[
+      "Fix: the Completed tab's stat bar was still showing the Active tab's badges (Incomplete, Pending, Partial, Processing, Complete, No Pick up, 1:1 Match, Memory Download) — none of which mean anything once a job is Confirmed/Void. It now shows Fulfilled / Satisfied / Abandoned counts (plus No Match if any), matching the Match column already shown in the table, and those counts respect the same search box and Pending Review toggle as the rows on screen.",
+      "Confirmed the Completed tab's \"load more as you scroll\" behavior is working (it loads 25 at a time, sorted by Drop Off date, regardless of the Month/Custom date filter, which only applies to the Active tab) — but there was no visible loading indicator, so it looked stuck. No code change needed there yet; flagged for a possible follow-up if it's still not obvious while scrolling.",
+    ],
+  },
   {
     version:'1.7.2',
     date:'Dec 18, 2026',
@@ -2215,7 +2235,7 @@ let _tableObserver = null;
 // page (not at the very bottom), so the next batch is already loading well before
 // the user actually scrolls to the end. Page size is smaller here (25 vs 50) because
 // each Completed-tab row is a much heavier piece-comparison card, not a single <tr>.
-const COMPLETED_PAGE_SIZE = 25;
+const COMPLETED_PAGE_SIZE = 100;
 let completedRenderLimit = COMPLETED_PAGE_SIZE;
 let _lastCompletedFilterSig = '';
 let _completedObserver = null;
@@ -4745,7 +4765,33 @@ function clearRange(){
 // ══════════════════════════════════
 //  STATS
 // ══════════════════════════════════
+// Completed tab's own stat bar: Active-tab concepts (Incomplete/Pending/Partial/
+// Processing/Complete/No Pick up/1:1 Match/Memory Download) don't mean anything once a
+// job is Confirmed/Void, so this replaces that badge row with counts matching the
+// table's own Match column (Fulfilled/Satisfied/Abandoned, plus No Match if any exist),
+// scoped to the same search/Pending-Review filter as the visible rows — see
+// completedFilteredRows().
+function renderCompletedStats(){
+  const spills=document.getElementById('spills');
+  if(!spills) return;
+  const rows=completedFilteredRows();
+  let fulfilled=0, satisfied=0, abandoned=0, noMatch=0;
+  rows.forEach(r=>{
+    if(Array.isArray(r.matchReasons) && r.matchReasons.length>0){ noMatch++; return; }
+    const cmp=buildCompletedCompare(r);
+    if(cmp&&cmp.exact) fulfilled++;
+    else if(cmp&&cmp.abandoned) abandoned++;
+    else satisfied++;
+  });
+  spills.innerHTML=`
+    <div class="spill"><div class="dot" style="background:var(--green)"></div><strong>${fulfilled}</strong> Fulfilled</div>
+    <div class="spill"><div class="dot" style="background:var(--yellow)"></div><strong>${satisfied}</strong> Satisfied</div>
+    <div class="spill"><div class="dot" style="background:var(--red)"></div><strong>${abandoned}</strong> Abandoned</div>
+    ${noMatch?`<div class="spill"><div class="dot" style="background:var(--red)"></div><strong>${noMatch}</strong> No Match</div>`:''}`;
+}
+
 function renderStats(){
+  if(completedView){ renderCompletedStats(); return; }
   // Counts now reflect exactly what's showing in the table right now: the FULL scope,
   // including the Status dropdown and the active chip filter (filtered()) — not just
   // search/Hide-toggle/date-range (baseFiltered()). A badge should never show a number
@@ -5276,14 +5322,16 @@ function buildCompletedCompare(rec){
   };
 }
 
-function renderCompletedTable(){
-  const tbody=document.getElementById('completedTbody'), empty=document.getElementById('completedEmptyState');
-  if(!tbody) return;
+// Shared by renderCompletedTable() and renderCompletedStats() so both always agree on
+// exactly which records are "in view" on the Completed tab (role, Pending Review toggle,
+// search box) — unsorted and unpaginated, since the stats need the FULL matching set,
+// not just whatever page is currently lazy-loaded.
+function completedFilteredRows(){
   // Search box applies here too — same patient/ID/job/reference/equipment matching (plus
   // the Q6c space/comma-insensitive reference fallback) as the Active view's baseFiltered().
   const q=document.getElementById('searchQ').value.trim().toLowerCase();
   const qStripped=q.replace(/[,\s]+/g,'');
-  const rows=records.filter(r=>{
+  return records.filter(r=>{
     if(!(isMDR()&&r.confirmed)) return false;
     if(pendingOnly && !((r.pendingResolved||[]).length)) return false;
     if(q){
@@ -5293,12 +5341,21 @@ function renderCompletedTable(){
       if(!matched) return false;
     }
     return true;
-  }).slice().sort((a,b)=>{
+  });
+}
+
+function renderCompletedTable(){
+  const tbody=document.getElementById('completedTbody'), empty=document.getElementById('completedEmptyState');
+  const countBar=document.getElementById('completedCountBar');
+  if(!tbody) return;
+  const q=document.getElementById('searchQ').value.trim().toLowerCase();
+  const rows=completedFilteredRows().slice().sort((a,b)=>{
     const av=a.dropOffBy||'', bv=b.dropOffBy||'';
     return av<bv?1:av>bv?-1:0; // most recent first
   });
   if(!rows.length){
     tbody.innerHTML='';
+    if(countBar) countBar.textContent='';
     teardownCompletedLazyLoad();
     if(empty){
       empty.style.display='block';
@@ -5361,6 +5418,14 @@ function renderCompletedTable(){
   }
   tbody.innerHTML = rowHtmls.join('');
   setupCompletedLazyLoad(hasMore);
+  // Always-visible count, independent of the transient sentinel row above — this is
+  // the one place that tells you for certain whether everything has actually loaded
+  // (e.g. "Showing all 743 records") vs. there being more further down.
+  if(countBar){
+    countBar.textContent = searchActive
+      ? `${rows.length} match${rows.length===1?'':'es'}`
+      : (hasMore ? `Showing ${visibleRows.length} of ${rows.length} — keep scrolling to load the rest` : `Showing all ${rows.length} record${rows.length===1?'':'s'}`);
+  }
 }
 
 function teardownCompletedLazyLoad(){
@@ -5372,12 +5437,15 @@ function setupCompletedLazyLoad(hasMore){
   if(!hasMore) return;
   const sentinel=document.getElementById('completedSentinel');
   if(!sentinel) return;
+  // rootMargin starts the next load well before the sentinel actually scrolls into
+  // view, so continuous scrolling keeps pulling in more rows instead of pausing at
+  // every page boundary waiting for the sentinel itself to become visible first.
   _completedObserver=new IntersectionObserver((entries)=>{
     if(entries.some(e=>e.isIntersecting)){
       completedRenderLimit+=COMPLETED_PAGE_SIZE;
       renderCompletedTable();
     }
-  });
+  }, {rootMargin:'800px 0px 800px 0px'});
   _completedObserver.observe(sentinel);
 }
 
