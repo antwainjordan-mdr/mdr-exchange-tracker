@@ -7,7 +7,7 @@
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MDR Exchange Tracker</title>
-<meta name="version" content="1.7.0">
+<meta name="version" content="1.7.2">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -455,6 +455,7 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
 .pidd-opt:hover{background:var(--surface3);}
 .pidd-opt b{color:var(--accent);}
 .pidd-empty{padding:7px 10px;font-size:11px;color:var(--text3);}
+.pid-warn{margin-top:4px;font-size:10.5px;color:var(--yellow);align-items:center;gap:4px;}
 .pick-lock{cursor:pointer;}
 .pick-lock:hover{border-color:var(--accent);}
 .psel-list{display:flex;flex-direction:column;gap:3px;max-height:180px;overflow-y:auto;}
@@ -815,7 +816,7 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
     </div>
     <div class="mbody">
       <div class="frow mdr-modal-only">
-        <div class="fg"><label class="flabel"><span class="mlink" data-mlink="orders" title="Open Patient Orders in Brightree">Patient ID</span></label><div id="m-patientId-lock" class="flocked" style="display:none"><span>🔒</span><span id="m-patientId-lockval"></span></div><div id="m-patientId-picklock" class="flocked pick-lock" style="display:none" onclick="clearPatientPick()" title="Resolved from Patient Name — click to clear and search again"><span>🔗</span><span id="m-patientId-picklockval"></span><span style="margin-left:auto;color:var(--text3);">✕</span></div><input type="text" class="finput" id="m-patientId" placeholder="e.g. 18366" autocomplete="off" oninput="onPatientIdInput()" onblur="onPatientIdBlur()"><div class="pidd-list" id="m-patientId-dd"></div></div>
+        <div class="fg"><label class="flabel"><span class="mlink" data-mlink="orders" title="Open Patient Orders in Brightree">Patient ID</span></label><div id="m-patientId-lock" class="flocked" style="display:none"><span>🔒</span><span id="m-patientId-lockval"></span></div><div id="m-patientId-picklock" class="flocked pick-lock" style="display:none" onclick="clearPatientPick()" title="Resolved from Patient Name — click to clear and search again"><span>🔗</span><span id="m-patientId-picklockval"></span><span style="margin-left:auto;color:var(--text3);">✕</span></div><input type="text" class="finput" id="m-patientId" placeholder="e.g. 18366" autocomplete="off" oninput="onPatientIdInput()" onblur="onPatientIdBlur()"><div class="pidd-list" id="m-patientId-dd"></div><div class="pid-warn" id="m-patientId-warn" style="display:none"></div></div>
         <div class="fg"><label class="flabel">Reference <span style="color:var(--red);font-size:9px">*required</span></label><div id="m-refchips" class="refchips"></div><div id="m-soIds-lock" class="flocked" style="display:none"><span>🔒</span><span id="m-soIds-lockval"></span></div><input type="text" class="finput" id="m-soIds" placeholder="e.g. 122682, 34952" oninput="renderRefChips()"></div>
       </div>
       <div class="frow mdr-modal-only">
@@ -1423,8 +1424,8 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.7.0';
-const BUILD_DATE = '2026-12-16';
+const VERSION = '1.7.2';
+const BUILD_DATE = '2026-12-18';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
 // Shown as v + VERSION, with the full version + build date in the title tooltip.
@@ -1438,6 +1439,20 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.7.2',
+    date:'Dec 18, 2026',
+    items:[
+      "New: Add/Edit Record now warns right under the Patient ID field as you type if it doesn't look like a real Patient ID — every real one is 5 digits starting with \"1\", so typing a reference number or Job # into that field by mistake (the exact bug behind 1.7.1's \"Unknown Patient\" fix) now gets flagged immediately instead of silently turning into a placeholder later. Also checked on opening an existing record that already has a bad value saved in it.",
+    ],
+  },
+  {
+    version:'1.7.1',
+    date:'Dec 18, 2026',
+    items:[
+      "Fix: a Patient ID with no matching history (1.7.0's \"PIDerr\") now always shows as \"Unknown Patient\" everywhere it's displayed — the table, the PDF and CSV exports, the Activity Log, merge/duplicate/rebooking dialogs, and the Add/Edit Record modal — instead of the raw \"PIDerr\" text. On the backend it's still stored as a placeholder (so it's never confused with a real name), but each one now gets its own number (1PIDerr, 2PIDerr, …) instead of all sharing the exact same text — two different unresolved patients (e.g. SGI typing a reference number into Patient ID by mistake) could otherwise look like the exact same person and get wrongly flagged or merged as duplicates. A later CSV/Confirmed-Void import that resolves the real Patient ID can now also replace this placeholder automatically, the same way it already does for a blank/\"Unknown\" name, so a record never stays stuck showing \"Unknown Patient\" forever. One-time cleanup renumbered every existing record that already had the old, unnumbered \"PIDerr\" text.",
+    ],
+  },
   {
     version:'1.7.0',
     date:'Dec 16, 2026',
@@ -2409,7 +2424,7 @@ function exportReportCSV(){
   rows.forEach((r,i)=>{
     const pieces=(r.pieces||[]).map(p=>`${pieceAbbr(p)} ${p.name} ×${p.expectedQty}`).join('\n');
     lines.push([
-      i+1, r.pickupDate?fmtDate(r.pickupDate):'', r.dropOffBy?fmtDate(r.dropOffBy):'', r.patientName||'', r.patientId||'', r.jobNum||'',
+      i+1, r.pickupDate?fmtDate(r.pickupDate):'', r.dropOffBy?fmtDate(r.dropOffBy):'', displayPatientName(r.patientName)||'', r.patientId||'', r.jobNum||'',
       pieces, displayRef(r.soIds), exportNotesText(r), yn(r.jobClosed)
     ].map(csvEsc).join(','));
   });
@@ -2767,7 +2782,10 @@ function loadDaily(text, preRows){
       if(checkLockOverride(ex,inc,'shippedBy')) changed=true;
       if(!ex.shippedBy&&inc.shippedBy){ex.shippedBy=inc.shippedBy;changed=true;}
       if(checkLockOverride(ex,inc,'patientName')) changed=true;
-      const blankName=!ex.patientName||!ex.patientName.trim()||ex.patientName.trim().toLowerCase()==='unknown';
+      // 1.7.1: a PIDerr placeholder (SGI typed a non-matching Patient ID, Q5) is treated
+      // as fillable the same way blank/"Unknown" already is, so a record never stays
+      // stuck showing "Unknown Patient" forever once real source data actually arrives.
+      const blankName=!ex.patientName||!ex.patientName.trim()||ex.patientName.trim().toLowerCase()==='unknown'||isPidErrName(ex.patientName);
       if(blankName&&inc.patientName&&inc.patientName.trim().toLowerCase()!=='unknown'){ex.patientName=inc.patientName;changed=true;}
       // Merge pieces: add new ones by name; update expected qty if it changed.
       // Preserve checked / receivedQty / serialNum so MDR's existing work is never lost,
@@ -2977,7 +2995,7 @@ function showRebookModal(list){
     const isPid = rb.kind==='patientId';
     return `
     <div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--surface2);">
-      <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;">${esc(rb.patient||'Unknown patient')}${isPid?' — Patient ID changed':''}</div>
+      <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;">${esc(displayPatientName(rb.patient)||'Unknown patient')}${isPid?' — Patient ID changed':''}</div>
       <div style="font-size:11px;color:var(--text2);display:flex;flex-wrap:wrap;gap:10px;">
         <span>Existing ${isPid?'Patient ID':'job'}: <strong style="color:var(--text)">${esc((isPid?rb.oldPid:rb.oldJob)||'—')}</strong></span>
         <span>New ${isPid?'Patient ID':'job'}: <strong style="color:var(--yellow)">${esc((isPid?rb.newPid:rb.newJob)||'—')}</strong></span>
@@ -3049,8 +3067,8 @@ function renderFindDupsList(){
     <div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--surface2);">
       <div style="font-size:11px;color:var(--text3);margin-bottom:5px;">Job #${esc(d.a.jobNum||'—')} · matched on ${why}</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <div style="flex:1;min-width:160px;"><div style="font-size:12px;font-weight:700;color:var(--text);">${esc(d.a.patientName||'Unknown')}</div><div style="font-size:10px;color:var(--text2);">PID: ${esc(d.a.patientId||'—')} · Ref: ${esc(d.a.soIds||'—')} · ${(d.a.pieces||[]).length} piece(s)</div></div>
-        <div style="flex:1;min-width:160px;"><div style="font-size:12px;font-weight:700;color:var(--text);">${esc(d.b.patientName||'Unknown')}</div><div style="font-size:10px;color:var(--text2);">PID: ${esc(d.b.patientId||'—')} · Ref: ${esc(d.b.soIds||'—')} · ${(d.b.pieces||[]).length} piece(s)</div></div>
+        <div style="flex:1;min-width:160px;"><div style="font-size:12px;font-weight:700;color:var(--text);">${esc(displayPatientName(d.a.patientName)||'Unknown')}</div><div style="font-size:10px;color:var(--text2);">PID: ${esc(d.a.patientId||'—')} · Ref: ${esc(d.a.soIds||'—')} · ${(d.a.pieces||[]).length} piece(s)</div></div>
+        <div style="flex:1;min-width:160px;"><div style="font-size:12px;font-weight:700;color:var(--text);">${esc(displayPatientName(d.b.patientName)||'Unknown')}</div><div style="font-size:10px;color:var(--text2);">PID: ${esc(d.b.patientId||'—')} · Ref: ${esc(d.b.soIds||'—')} · ${(d.b.pieces||[]).length} piece(s)</div></div>
       </div>
       <div style="margin-top:7px;display:flex;gap:6px;">
         <button class="btn btn-sm" style="background:rgba(56,217,169,.15);border:1px solid var(--border);color:var(--text2);" onclick="approveDupPair('${d.key}','${d.a.id}','${d.b.id}')">✓ Approve — Merge</button>
@@ -3110,12 +3128,12 @@ function renderDupAddReview(item){
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
       <div style="flex:1;min-width:160px;border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--surface2);">
         <div style="font-size:10px;color:var(--text3);margin-bottom:3px;">Just added</div>
-        <div style="font-size:12px;font-weight:700;color:var(--text);">${esc(a.patientName||'Unknown')}</div>
+        <div style="font-size:12px;font-weight:700;color:var(--text);">${esc(displayPatientName(a.patientName)||'Unknown')}</div>
         <div style="font-size:10px;color:var(--text2);">PID: ${esc(a.patientId||'—')} · Ref: ${esc(a.soIds||'—')} · ${(a.pieces||[]).length} piece(s)</div>
       </div>
       <div style="flex:1;min-width:160px;border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--surface2);">
         <div style="font-size:10px;color:var(--text3);margin-bottom:3px;">Existing record</div>
-        <div style="font-size:12px;font-weight:700;color:var(--text);">${esc(b.patientName||'Unknown')}</div>
+        <div style="font-size:12px;font-weight:700;color:var(--text);">${esc(displayPatientName(b.patientName)||'Unknown')}</div>
         <div style="font-size:10px;color:var(--text2);">PID: ${esc(b.patientId||'—')} · Ref: ${esc(b.soIds||'—')} · ${(b.pieces||[]).length} piece(s)</div>
       </div>
     </div>`;
@@ -3364,10 +3382,10 @@ function mergeDuplicatesFor(recId){
   if(!group || group.length<2){ toast('No duplicate found for this record','e'); return; }
   const keeper=pickMergeKeeper(group);
   const others=group.filter(r=>r.id!==keeper.id);
-  const label=`${keeper.patientName||'this patient'} — Job #${keeper.jobNum||'—'}`;
+  const label=`${displayPatientName(keeper.patientName)||'this patient'} — Job #${keeper.jobNum||'—'}`;
   // 1.4.18: call out names that don't look like the same person, so it's a deliberate yes.
   const odd=others.filter(o=>!namesCompatible(o.patientName,keeper.patientName));
-  const nameWarn=odd.length?`\n\n⚠ The patient names don't match: "${keeper.patientName}" vs ${odd.map(o=>'"'+o.patientName+'"').join(', ')}. Only merge if this is the same patient.`:'';
+  const nameWarn=odd.length?`\n\n⚠ The patient names don't match: "${displayPatientName(keeper.patientName)}" vs ${odd.map(o=>'"'+displayPatientName(o.patientName)+'"').join(', ')}. Only merge if this is the same patient.`:'';
   if(!confirm(`Merge ${group.length} duplicate records for ${label}?${nameWarn}\n\nNotes and pieces from all copies are combined onto one record. The other ${others.length} record(s) are permanently deleted from SharePoint. This cannot be undone.`)) return;
   mergeDuplicateRecords(keeper.id, others.map(r=>r.id));
 }
@@ -3400,7 +3418,7 @@ function approvePending(recId, pendingId){
   });
   r.resolvedPieces=resolved;
   r.pendingResolved=(r.pendingResolved||[]).filter(p=>p.id!==pendingId);
-  logAppAction('Pending Confirmed/Void Approved', `${r.patientName||'Unknown'} (Job #${r.jobNum||'—'}) — added ${item.pieces.length} piece line(s) from ${item.source==='manual'?'a manual correction':'a later Confirmed/Void row'}`);
+  logAppAction('Pending Confirmed/Void Approved', `${displayPatientName(r.patientName)||'Unknown'} (Job #${r.jobNum||'—'}) — added ${item.pieces.length} piece line(s) from ${item.source==='manual'?'a manual correction':'a later Confirmed/Void row'}`);
   saveRecs(r);
   renderTable();
   if(document.getElementById('completedDetailOverlay').classList.contains('open')) openCompletedDetail(recId);
@@ -3411,7 +3429,7 @@ function rejectPending(recId, pendingId){
   const item=(r.pendingResolved||[]).find(p=>p.id===pendingId); if(!item) return;
   if(!confirm('Discard this pending Confirmed/Void data? It will not be added to this job\'s totals.')) return;
   r.pendingResolved=(r.pendingResolved||[]).filter(p=>p.id!==pendingId);
-  logAppAction('Pending Confirmed/Void Rejected', `${r.patientName||'Unknown'} (Job #${r.jobNum||'—'}) — discarded ${item.pieces.length} piece line(s)`);
+  logAppAction('Pending Confirmed/Void Rejected', `${displayPatientName(r.patientName)||'Unknown'} (Job #${r.jobNum||'—'}) — discarded ${item.pieces.length} piece line(s)`);
   saveRecs(r);
   renderTable();
   if(document.getElementById('completedDetailOverlay').classList.contains('open')) openCompletedDetail(recId);
@@ -3464,7 +3482,7 @@ function submitAddPendingModal(){
   matches.forEach(r=>{
     r.pendingResolved=r.pendingResolved||[];
     r.pendingResolved.push({id:gid(), pieces, status, soIds:note, entryId:'', addedAt:tod(), source:'manual'});
-    logAppAction('Pending Confirmed/Void Added (manual)', `${r.patientName||'Unknown'} (Job #${r.jobNum||'—'}) — ${pieces.length} piece line(s) queued for review`);
+    logAppAction('Pending Confirmed/Void Added (manual)', `${displayPatientName(r.patientName)||'Unknown'} (Job #${r.jobNum||'—'}) — ${pieces.length} piece line(s) queued for review`);
     saveRecs(r);
   });
   closeAddPendingModal();
@@ -3732,8 +3750,9 @@ function loadConfirmedVoid(text, preRows){
         // further Daily load left that could ever supply a real name — it stayed
         // "Unknown" on the Completed tab forever, even though THIS Confirmed/Void row
         // itself carries a real name/ID. Same rule as doMerge(): only fills a blank/
-        // "Unknown" value, never overwrites a real one already on the record.
-        const blankName=!ex.patientName||!ex.patientName.trim()||ex.patientName.trim().toLowerCase()==='unknown';
+        // "Unknown" value, never overwrites a real one already on the record. 1.7.1: a
+        // PIDerr placeholder counts as fillable here too, same reasoning as doMerge().
+        const blankName=!ex.patientName||!ex.patientName.trim()||ex.patientName.trim().toLowerCase()==='unknown'||isPidErrName(ex.patientName);
         if(blankName && inc.patientName && inc.patientName.trim().toLowerCase()!=='unknown'){ ex.patientName=inc.patientName; changed=true; }
         if(!ex.patientId && inc.patientId){ ex.patientId=inc.patientId; changed=true; }
         if(status==='void'){
@@ -5322,7 +5341,7 @@ function renderCompletedTable(){
       : '';
     return `<tr class="${noMatch?'r-overdue':''} clickable-row" data-id="${r.id}" onclick="completedRowClick(event,'${r.id}')">
       <td style="text-align:center">${esc(fmtDate(r.dropOffBy))||'—'}</td>
-      <td style="max-width:120px;overflow-wrap:break-word;"><div class="copy-hover-group" style="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px;text-align:center;">${esc(r.patientName)}${copyIcon(r.patientName,'Copy patient name')}</div><div class="copy-hover-group" style="display:flex;align-items:center;justify-content:center;gap:3px;font-size:10px;color:var(--text3);text-align:center;">${esc(r.patientId)}${copyIcon(r.patientId,'Copy patient ID')}</div></td>
+      <td style="max-width:120px;overflow-wrap:break-word;"><div class="copy-hover-group" style="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px;text-align:center;">${esc(displayPatientName(r.patientName))}${copyIcon(displayPatientName(r.patientName),'Copy patient name')}</div><div class="copy-hover-group" style="display:flex;align-items:center;justify-content:center;gap:3px;font-size:10px;color:var(--text3);text-align:center;">${esc(r.patientId)}${copyIcon(r.patientId,'Copy patient ID')}</div></td>
       <td style="text-align:center"><span class="copy-hover-group">${esc(r.jobNum)||'—'}${copyIcon(r.jobNum,'Copy job number')}</span>${dupBadge}${pendingBadge}</td>
       <td class="pcell"><div class="plist">${cmp.mdrHtml}</div></td>
       <td class="pactions">${cmp.actionsHtml}</td>
@@ -5386,7 +5405,7 @@ function openCompletedDetail(id){
     : matchLabelHtml(cmp);
   document.getElementById('completedDetailBody').innerHTML = `
     <div class="frow">
-      <div class="fg"><label class="flabel">Patient Name</label><div class="flocked" ${r.patientName?`data-copy="${esc(r.patientName)}" title="Click to copy"`:''}><span>🔒</span><span>${esc(r.patientName)||'—'}</span></div></div>
+      <div class="fg"><label class="flabel">Patient Name</label><div class="flocked" ${r.patientName?`data-copy="${esc(displayPatientName(r.patientName))}" title="Click to copy"`:''}><span>🔒</span><span>${esc(displayPatientName(r.patientName))||'—'}</span></div></div>
       <div class="fg"><label class="flabel">Patient ID</label><div class="flocked" ${r.patientId?`data-copy="${esc(r.patientId)}" title="Click to copy"`:''}><span>🔒</span><span>${esc(r.patientId)||'—'}</span></div></div>
     </div>
     <div class="frow">
@@ -5460,8 +5479,8 @@ function renderRow(r,rowNum){
     <td class="pickup-date-cell" style="min-width:115px;white-space:nowrap;">${pickupHtml}</td>
     <td>
       <div class="copy-hover-group" style="display:flex;align-items:center;gap:3px;">${isMDR() && r.patientId
-        ?`<button type="button" class="pname-link" onclick="event.stopPropagation();openPatientBT('${esc(r.patientId)}','orders')" title="Open Patient Orders in Brightree">${esc(r.patientName)}</button>`
-        :`<span class="pname">${esc(r.patientName)}</span>`}${nameTag}${copyIcon(r.patientName,'Copy patient name')}</div>
+        ?`<button type="button" class="pname-link" onclick="event.stopPropagation();openPatientBT('${esc(r.patientId)}','orders')" title="Open Patient Orders in Brightree">${esc(displayPatientName(r.patientName))}</button>`
+        :`<span class="pname">${esc(displayPatientName(r.patientName))}</span>`}${nameTag}${copyIcon(displayPatientName(r.patientName),'Copy patient name')}</div>
       <div class="copy-hover-group" style="display:flex;align-items:center;gap:3px;"><span class="pid">${esc(r.patientId)}</span>${copyIcon(r.patientId,'Copy patient ID')}${pidMissing(r)?` <span title="Name came in with no resolvable Patient ID" style="color:var(--yellow);">⚠ no PID</span>`:''}</div>
     </td>
     <td style="text-align:center"><span class="row-num" style="display:block;font-size:9px;color:var(--text3);line-height:1.1">${rowNum||''}</span><span class="copy-hover-group">${renderJobLink(r.jobNum)}${copyIcon(r.jobNum,'Copy job number')}</span>${(()=>{const dup=_activeDupMap.get(r.id);return dup?`<div><button class="btn btn-sm" style="font-size:9px;padding:1px 5px;background:rgba(255,159,10,.15);border:1px solid var(--border);color:var(--text2);" onclick="event.stopPropagation();mergeDuplicatesFor('${r.id}')" title="Merge these duplicate SharePoint records into one">⧉ ${dup.count} records</button></div>`:'';})()}</td>
@@ -5950,6 +5969,52 @@ function removePieceInline(rid,pid){
 //  its own separate, explicitly-clickable row, so an ambiguous ID is never silently
 //  auto-resolved to the wrong one.
 // ══════════════════════════════════
+// 1.7.1: the PIDerr placeholder (set below when a typed Patient ID matches no history —
+// Q5 of the Auto-Fill spec) must never be a single shared literal string, or two totally
+// different unresolved patients (e.g. SGI typing a reference number into Patient ID by
+// mistake) would both get patientName==='PIDerr' and patientMatch() would then think
+// they're literally the same person, just like two real patients named identically would
+// be — "Unknown" is already special-cased against this in patientMatch(), PIDerr wasn't.
+// Fix: each occurrence gets its own number (1PIDerr, 2PIDerr, …) so they're always
+// distinct strings on the backend, while every user-facing display still shows the
+// same friendly "Unknown Patient" for any of them via displayPatientName() below.
+function isPidErrName(nm){
+  return !!(nm && /^\d*PIDerr$/.test(String(nm).trim()));
+}
+function displayPatientName(nm){
+  return isPidErrName(nm) ? 'Unknown Patient' : nm;
+}
+function nextPidErrLabel(){
+  let max = 0;
+  for(const r of records){
+    const m = /^(\d+)PIDerr$/.exec((r.patientName||'').trim());
+    if(m){ const n = parseInt(m[1], 10); if(n > max) max = n; }
+  }
+  return (max + 1) + 'PIDerr';
+}
+// One-time cleanup (1.7.1): any EXISTING record saved with the old, unnumbered literal
+// "PIDerr" (from before this fix existed) gets renumbered so it's no longer an exact
+// duplicate string shared with every other such record. Self-healing, same pattern as
+// the other cleanups in loadFromSharePoint().
+function migrateLegacyPidErrNames(recs){
+  let next = 0;
+  for(const r of recs){
+    const m = /^(\d+)PIDerr$/.exec((r.patientName||'').trim());
+    if(m){ const n = parseInt(m[1], 10); if(n >= next) next = n + 1; }
+  }
+  if(next === 0) next = 1;
+  const fixed = [];
+  for(const r of recs){
+    if((r.patientName||'').trim() === 'PIDerr'){
+      r.patientName = next + 'PIDerr';
+      next++;
+      r._dirty = true;
+      fixed.push(r);
+    }
+  }
+  return fixed;
+}
+
 let _patientLookupMap = null;   // normIdStr(patientId) -> Set of distinct real names on file
 let _patientPickLock = {patientId:false, patientName:false};
 let _pidMatches = [];
@@ -5959,7 +6024,7 @@ function buildPatientLookup(){
   const map = new Map();
   for(const r of records){
     const nm = (r.patientName||'').trim();
-    if(!nm || nm.toLowerCase()==='unknown') continue;
+    if(!nm || nm.toLowerCase()==='unknown' || isPidErrName(nm)) continue;
     for(const id of splitIdList(r.patientId)){
       if(!id) continue;
       if(!map.has(id)) map.set(id, new Set());
@@ -5988,6 +6053,8 @@ function resetPatientPicker(){
     if(lockDiv) lockDiv.style.display='none';
     if(dd){ dd.classList.remove('open'); dd.innerHTML=''; }
   });
+  const warn=document.getElementById('m-patientId-warn');
+  if(warn){ warn.style.display='none'; warn.textContent=''; }
 }
 
 function hidePickDropdown(field){
@@ -6016,7 +6083,31 @@ function clearPatientPick(){
   });
 }
 
+// Real Patient IDs are always 5 digits starting with "1" — SGI kept typing a reference
+// or job number into this field by mistake instead (the exact bug behind the PIDerr/
+// "Unknown Patient" placeholder, 1.7.1) without noticing, so flag it immediately rather
+// than waiting for the field to be saved and silently turn into that placeholder.
+function updatePatientIdFormatWarning(){
+  const el = document.getElementById('m-patientId');
+  const warn = document.getElementById('m-patientId-warn');
+  if(!el || !warn) return;
+  if(el.style.display==='none'){ warn.style.display='none'; warn.textContent=''; return; } // locked from source — not editable, nothing to flag
+  const digits = el.value.replace(/[^0-9]/g,'');
+  if(!digits){ warn.style.display='none'; warn.textContent=''; return; }
+  if(digits[0]!=='1'){
+    warn.textContent="⚠ Patient IDs start with 1 — double check this isn't a reference or job number";
+    warn.style.display='flex';
+  } else if(digits.length>5){
+    warn.textContent='⚠ Patient IDs are 5 digits — double check this isn\'t a reference or job number';
+    warn.style.display='flex';
+  } else {
+    warn.style.display='none';
+    warn.textContent='';
+  }
+}
+
 function onPatientIdInput(){
+  updatePatientIdFormatWarning();
   const q = normIdStr(document.getElementById('m-patientId').value);
   const dd = document.getElementById('m-patientId-dd');
   if(q.length<3){ dd.classList.remove('open'); dd.innerHTML=''; _pidMatches=[]; return; }
@@ -6109,7 +6200,7 @@ function onPatientIdBlur(){
   } else if(names && names.size>1){
     toast('Multiple past names found for Patient ID '+pid+' — enter the Patient Name manually','e'); // Q3
   } else {
-    nameEl.value = 'PIDerr'; // Q5: genuinely no history on file for this Patient ID
+    nameEl.value = nextPidErrLabel(); // Q5: genuinely no history on file for this Patient ID — numbered so it never collides with another unresolved patient (1.7.1)
   }
 }
 
@@ -6160,7 +6251,10 @@ function setModalField(fname,rec){
   const locked=rec&&isFieldLockedForEdit(rec,fname);
   if(locked){
     lockDiv.style.display='flex';
-    const rawVal=fname==='pickupDate'?fmtDate(rec[fname]):(rec[fname]||'');
+    let rawVal=fname==='pickupDate'?fmtDate(rec[fname]):(rec[fname]||'');
+    // 1.7.1: never show the raw numbered PIDerr placeholder, even in a locked/read-only
+    // display — it's a backend-only detail (see displayPatientName()).
+    if(fname==='patientName') rawVal=displayPatientName(rawVal);
     document.getElementById(`m-${fname}-lockval`).textContent=rawVal||'—';
     // Q3b: "for all locked fields, make the field itself copy on click, since
     // clicking doesn't enter the record" — clicking it anywhere opens the browser's
@@ -6177,6 +6271,13 @@ function setModalField(fname,rec){
       inp.value=iso?fmtDateFull(iso):'';
       inp.dataset.lastValid=iso;
       const cal=document.getElementById('m-pickupDate-cal'); if(cal) cal.value=iso;
+    } else if(fname==='patientName'){
+      // 1.7.1: show "Unknown Patient" instead of the raw numbered placeholder, but
+      // remember the real backend value (pidErrRaw) so saveModal() can keep it
+      // unchanged unless the person actually types something different.
+      const raw=rec?rec[fname]||'':'';
+      if(isPidErrName(raw)){ inp.value='Unknown Patient'; inp.dataset.pidErrRaw=raw; }
+      else { inp.value=raw; delete inp.dataset.pidErrRaw; }
     } else {
       inp.value=rec?rec[fname]||'':'';
     }
@@ -6201,6 +6302,7 @@ function openAddModal(){
       const cal=document.getElementById('m-pickupDate-cal'); if(cal) cal.value='';
     } else if(inp){
       inp.style.display='';inp.value='';
+      delete inp.dataset.pidErrRaw; // 1.7.1: new record, never carries the old placeholder marker
     }
   });
   // jobNum + soIds always editable
@@ -6290,7 +6392,7 @@ function openPopup(event, id){
   document.getElementById('popupOverlay').classList.add('open');
 
   // Populate fields
-  document.getElementById('popupTitle').textContent = 'Add Items — ' + rec.patientName;
+  document.getElementById('popupTitle').textContent = 'Add Items — ' + displayPatientName(rec.patientName);
   document.getElementById('popup-sgiNotes').value = rec.sgiNotes||'';
   document.getElementById('popup-mdrNotes').value = rec.mdrNotes||'';
   document.getElementById('popup-newname').value = '';
@@ -6630,7 +6732,7 @@ function savePopup(){
   refreshRowStatus(rec); renderStats();
   // Same App Log entry the full Add/Edit modal writes on every save — the quick popup
   // used to leave zero trace in the Activity Log for the exact same kind of edit.
-  logAppAction('Edit Record', `Edited (popup): ${rec.patientName||'Unknown'} (Job #${rec.jobNum||'—'})`);
+  logAppAction('Edit Record', `Edited (popup): ${displayPatientName(rec.patientName)||'Unknown'} (Job #${rec.jobNum||'—'})`);
   closePopup();
   toast('Saved','s');
 }
@@ -6751,6 +6853,7 @@ function openEditModal(id){
   editId=id;
   document.getElementById('mtitle').textContent='Edit Record';
   LOCKABLE.forEach(f=>setModalField(f,rec));
+  updatePatientIdFormatWarning(); // flag an already-bad stored Patient ID too, not just freshly-typed ones
   // Job # is handled by setModalField() above (locked when it came from the CSV).
   // Reference (soIds) is always editable — populate directly.
   const siLock=document.getElementById('m-soIds-lock');
@@ -6972,8 +7075,19 @@ function saveModal(){
     if(editId){const rec=records.find(r=>r.id===editId);if(rec&&isFieldLockedForEdit(rec,field))return rec[field]||'';}
     return'';
   };
+  // 1.7.1: the Patient Name field may be showing "Unknown Patient" as a stand-in for a
+  // backend-only numbered PIDerr placeholder (see setModalField()/displayPatientName()).
+  // If the person left it exactly as shown, save the real placeholder value, not the
+  // literal display text — only an actual change (something else typed) replaces it.
+  const resolvedPatientName=()=>{
+    const el=document.getElementById('m-patientName');
+    if(!el) return '';
+    const raw=el.value.trim();
+    if(raw==='Unknown Patient' && el.dataset.pidErrRaw) return el.dataset.pidErrRaw;
+    return raw;
+  };
 
-  const patientName=isNew?gv('m-patientName'):(getLocked('patientName')||gv('m-patientName'));
+  const patientName=isNew?resolvedPatientName():(getLocked('patientName')||resolvedPatientName());
   const snMap={};
   document.querySelectorAll('#m-cur-pieces input[data-sn]').forEach(el=>{ snMap[el.dataset.sn]=el.value.trim(); });
   const allPieces=[...mSrcPieces,...mAddPieces].map(p=>({...p,serialNum:snMap[p.id]??p.serialNum??''}));
@@ -7007,7 +7121,7 @@ function saveModal(){
     if(recToSave){
       LOCKABLE.forEach(f=>{
         if(isFieldLockedForEdit(recToSave,f)) return; // still locked for this user — leave unchanged
-        const nv=gv(`m-${f}`)||recToSave[f];
+        const nv=(f==='patientName'?resolvedPatientName():gv(`m-${f}`))||recToSave[f];
         if(canEditLocked() && isLocked(recToSave,f)) applyLockOverrideIfNeeded(recToSave,f,nv);
         recToSave[f]=nv;
       });
@@ -7041,9 +7155,9 @@ function saveModal(){
   if(recToSave){
     toast(isNew?'Record added':'Record updated','s');
     if(isNew){
-      logAppAction('Add Record', `Added: ${recToSave.patientName||'Unknown'} (Job #${recToSave.jobNum||'—'})`);
+      logAppAction('Add Record', `Added: ${displayPatientName(recToSave.patientName)||'Unknown'} (Job #${recToSave.jobNum||'—'})`);
     } else {
-      logAppAction('Edit Record', `Edited: ${recToSave.patientName||'Unknown'} (Job #${recToSave.jobNum||'—'})`);
+      logAppAction('Edit Record', `Edited: ${displayPatientName(recToSave.patientName)||'Unknown'} (Job #${recToSave.jobNum||'—'})`);
     }
     saveRecs(recToSave); // saves locally + syncs to SP async
     buildChips();renderTable();closeModal();
@@ -7122,7 +7236,7 @@ function exportPDF(){
     const notes=exportNotesText(r);
     return`<tr class="${cls}">
       <td class="pc-pickup">${esc(fmtDate(r.pickupDate))||'—'}</td>
-      <td class="pc-patient"><div class="pt-name">${esc(r.patientName)}</div><div class="pt-id">${esc(r.patientId)}</div></td>
+      <td class="pc-patient"><div class="pt-name">${esc(displayPatientName(r.patientName))}</div><div class="pt-id">${esc(r.patientId)}</div></td>
       <td class="pc-job"><span style="display:block;font-size:7.5pt;color:#888">${idx||''}</span>${esc(r.jobNum)||'—'}</td>
       <td class="pc-pieces">${piecesHtml||'<span style="color:#999">No items</span>'}</td>
       <td class="pc-ref">${formatRefPrint(r.soIds)}</td>
@@ -7881,6 +7995,14 @@ async function loadFromSharePoint(){
         localStorage.setItem('mdr_v5', JSON.stringify(records));
         console.log(`[MDR] Duplicate piece cleanup: merged same-named lines on ${dupRecs.length} existing record(s)`);
         syncAllToSharePoint(dupRecs).catch(e=>console.error('Duplicate piece fix sync failed:',e));
+      }
+      // One-time cleanup (1.7.1): renumber any legacy unnumbered "PIDerr" placeholder —
+      // see migrateLegacyPidErrNames(). Self-healing, same pattern as the cleanups above.
+      const pidErrRecs = migrateLegacyPidErrNames(records);
+      if(pidErrRecs.length){
+        localStorage.setItem('mdr_v5', JSON.stringify(records));
+        console.log(`[MDR] PIDerr renumbering: made ${pidErrRecs.length} unresolved-patient placeholder(s) distinct`);
+        syncAllToSharePoint(pidErrRecs).catch(e=>console.error('PIDerr renumbering sync failed:',e));
       }
       // One-time cleanup (1.7.0, Q7-B): backfill Patient Name from Patient ID history —
       // see backfillUnknownPatientNames(). Self-healing, same pattern as the cleanups above.

@@ -1,6 +1,6 @@
 # MDR Exchange Tracker
 
-**Version:** `1.7.0` (December 16, 2026)
+**Version:** `1.7.2` (December 18, 2026)
 **Owner:** Antwain Jordan, Medical Resources Inc. (MDR)
 **Live site:** https://antwainjordan-mdr.github.io/mdr-exchange-tracker/
 
@@ -213,6 +213,14 @@ There's no "unlimited length" toggle to look for — that setting only exists fo
 - App registration redirect URI must be listed under the **Single-page application** platform (it already is): `https://antwainjordan-mdr.github.io/mdr-exchange-tracker/`
 - Delegated permissions needed: `User.Read`, `Sites.ReadWrite.All` (admin consent already granted, including for SGI). `offline_access` is requested at sign-in and needs no extra consent step.
 - **Implicit grant** (access tokens / ID tokens) is no longer used by the app. Leave it enabled until MDR and an SGI guest account have both signed in on this build, then uncheck both boxes under Authentication.
+
+## Changes in `1.7.2`
+
+- New: Add/Edit Record now warns right under the Patient ID field as you type if it doesn't look like a real Patient ID - every real one is 5 digits starting with "1", so typing a reference number or Job # into that field by mistake (the exact bug behind 1.7.1's "Unknown Patient" fix) gets flagged immediately instead of silently turning into a placeholder later. Also checked when opening an existing record that already has a bad value saved in it.
+
+## Changes in `1.7.1`
+
+- Fix: a Patient ID with no matching history (1.7.0's "PIDerr") now always shows as "Unknown Patient" everywhere it's displayed - the table, the PDF and CSV exports, the Activity Log, and the merge/duplicate/rebooking dialogs and the Add/Edit Record modal - instead of the raw "PIDerr" text. On the backend it's still stored as a placeholder so it's never confused with a real name, but each one now gets its own number (1PIDerr, 2PIDerr, and so on) instead of every one sharing the exact same text. Two different unresolved patients (for example, SGI typing a reference number into Patient ID by mistake) could otherwise look like the exact same person and get wrongly flagged or merged as duplicates. A later CSV/Confirmed-Void import that resolves the real Patient ID can now also replace this placeholder automatically, the same way it already does for a blank/"Unknown" name, so a record never stays stuck showing "Unknown Patient" forever. A one-time cleanup renumbered every existing record that already had the old, unnumbered "PIDerr" text.
 
 ## Changes in `1.7.0`
 
