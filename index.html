@@ -7,7 +7,7 @@
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MDR Exchange Tracker</title>
-<meta name="version" content="1.7.4">
+<meta name="version" content="1.7.5">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -1429,8 +1429,8 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.7.4';
-const BUILD_DATE = '2026-12-18';
+const VERSION = '1.7.5';
+const BUILD_DATE = '2026-12-19';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
 // Shown as v + VERSION, with the full version + build date in the title tooltip.
@@ -1444,6 +1444,15 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.7.5',
+    date:'Dec 19, 2026',
+    items:[
+      "Fix: a real data-loss bug on any job with more than one Brightree pickup/exchange event (e.g. two patients shipping under one combined Appsmith entry, each with their own PUEX) — a second event's Confirmed/Void CSV row was silently overwriting the first one's confirmed quantities instead of adding to them, so the Completed tab's MDR Confirmed total only ever reflected one of the two PUEX events. Now that Power BI tags every row with its own PUEX ID, the app uses it to tell \"the same PUEX reappearing\" (still refreshes to the newest number, unchanged) apart from \"a different PUEX on the same job\" (now adds alongside what's already there instead of replacing it).",
+      "Same PUEX ID tagging also applies to the Daily/Active side: two patients sharing one combined job who each have their own same-named piece (e.g. both have a \"D Cylinder\") are now kept as separate, correctly-tracked lines instead of risking one quietly absorbing the other's quantity. Existing records self-heal automatically the first time a tagged row matches them, but only when there's exactly one same-named piece on file to attach it to — if there's more than one (ambiguous which patient's is which), they're left alone rather than guessed at, and the new data comes in as its own line.",
+      "No setup needed on your end beyond the PUEX ID column already being in data.csv — everything else (matching, merging, SharePoint storage) adapts automatically, and a CSV without that column still behaves exactly as before.",
+    ],
+  },
   {
     version:'1.7.4',
     date:'Dec 18, 2026',
@@ -2348,12 +2357,21 @@ function memoryDownloadDevice(pieces){
 }
 
 function serPieces(ps){
-  return(ps||[]).map(p=>`${p.type}--${p.name}→${p.expectedQty}|rcv:${p.receivedQty??''}|chk:${p.checked?1:0}|src:${p.fromSource?1:0}|sn:${p.serialNum||''}|md:${p.memoryDownload?1:0}|id:${p.id}`).join(';;');
+  return(ps||[]).map(p=>`${p.type}--${p.name}→${p.expectedQty}|rcv:${p.receivedQty??''}|chk:${p.checked?1:0}|src:${p.fromSource?1:0}|sn:${p.serialNum||''}|md:${p.memoryDownload?1:0}|px:${p.puexId||''}|id:${p.id}`).join(';;');
 }
 
 function parsePiecesRich(raw){
   if(!raw||!raw.trim())return[];
   return raw.split(';;').map(s=>{
+    // 1.7.5: newest format, adds PUEX ID — "Type--Name→qty|rcv:N|chk:0|src:1|sn:SERIAL|md:0|px:PUEXID|id:abc"
+    const richPx=s.match(/^(Exchange|Pickup|Return)--(.+?)→(\d+)\|rcv:(\d*)\|chk:([01])\|src:([01])\|sn:([^|]*)\|md:([01])\|px:([^|]*)\|id:(.+)$/i);
+    if(richPx){
+      const name=richPx[2].trim();
+      ensureLib(name);
+      return{id:richPx[10],name,type:normPieceType(richPx[1]),expectedQty:parseInt(richPx[3]),
+        receivedQty:richPx[4]===''?null:parseInt(richPx[4]),
+        checked:richPx[5]==='1',fromSource:richPx[6]==='1',serialNum:richPx[7]||serialFromName(name),memoryDownload:richPx[8]==='1',puexId:richPx[9]||''};
+    }
     // Newest format with sn + md: "Type--Name→qty|rcv:N|chk:0|src:1|sn:SERIAL|md:0|id:abc"
     const richMd=s.match(/^(Exchange|Pickup|Return)--(.+?)→(\d+)\|rcv:(\d*)\|chk:([01])\|src:([01])\|sn:([^|]*)\|md:([01])\|id:(.+)$/i);
     if(richMd){
@@ -2807,9 +2825,9 @@ function loadDaily(text, preRows){
       // stuck showing "Unknown Patient" forever once real source data actually arrives.
       const blankName=!ex.patientName||!ex.patientName.trim()||ex.patientName.trim().toLowerCase()==='unknown'||isPidErrName(ex.patientName);
       if(blankName&&inc.patientName&&inc.patientName.trim().toLowerCase()!=='unknown'){ex.patientName=inc.patientName;changed=true;}
-      // Merge pieces: add new ones by name; update expected qty if it changed.
-      // Preserve checked / receivedQty / serialNum so MDR's existing work is never lost,
-      // and never DELETE a piece that's no longer in the daily.
+      // Merge pieces: add new ones by name (+ PUEX ID, see 1.7.5 below); update expected
+      // qty if it changed. Preserve checked / receivedQty / serialNum so MDR's existing
+      // work is never lost, and never DELETE a piece that's no longer in the daily.
       //
       // Match key is name alone (1.4.27 — reverted 1.4.26's name+type key per Antwain:
       // "PKP match & EXC or RTN should not be a factor if Manual matches source for
@@ -2829,13 +2847,33 @@ function loadDaily(text, preRows){
         // lines into one real total first — same merge used for duplicate pieces on
         // a record — so a single, correct, already-summed qty reaches the match below.
         const incPieces=mergePieceList(inc.pieces).merged;
-        const pieceKey=p=>p.name.toLowerCase();
-        const byKey=new Map((ex.pieces||[]).map(p=>[pieceKey(p),p]));
+        // 1.7.5: match key now includes PUEX ID when the incoming piece has one, so two
+        // patients sharing one combined job/entry (each with their own PUEX) never
+        // collide on a same-named piece. byKey buckets by the exact key; legacyByName
+        // is the one-time self-heal path for a record that predates PUEX ID tagging.
+        const byKey=new Map();
+        (ex.pieces||[]).forEach(p=>{ const k=pieceMatchKeyName(p); if(!byKey.has(k)) byKey.set(k,[]); byKey.get(k).push(p); });
+        const legacyByName=new Map();
+        (ex.pieces||[]).forEach(p=>{ if(!p.puexId){ const k=p.name.toLowerCase(); if(!legacyByName.has(k)) legacyByName.set(k,[]); legacyByName.get(k).push(p); } });
         incPieces.forEach(np=>{
-          const existP=byKey.get(pieceKey(np));
+          const k=pieceMatchKeyName(np);
+          const bucket=byKey.get(k);
+          let existP = bucket&&bucket.length ? bucket[0] : null;
+          if(!existP && np.puexId){
+            // This piece is tagged with a PUEX ID, but the record predates PUEX ID
+            // tagging. Adopt the existing same-named piece as the same piece ONLY when
+            // there's exactly one (unambiguous) — 2+ same-named legacy pieces means we
+            // can't tell which patient's is which, so those are left alone and this
+            // comes in as its own new, tagged line instead of guessing.
+            const legacyGroup=legacyByName.get(np.name.toLowerCase());
+            if(legacyGroup && legacyGroup.length===1){
+              existP=legacyGroup[0];
+              existP.puexId=np.puexId;
+              changed=true;
+            }
+          }
           if(!existP){
             ex.pieces=[...(ex.pieces||[]),np];
-            byKey.set(pieceKey(np),np);
             changed=true;
           } else if(existP.purl){
             // 1.5.0: a PURL-flagged piece never comes from — and is never altered or
@@ -2887,6 +2925,13 @@ function loadDaily(text, preRows){
     if(nl>-1){patientName=rawName.slice(0,nl).trim();patientId=rawName.slice(nl+1).trim();}
     const rawPieces=col(row,'pieces');
     const pieces=parsePiecesDaily(rawPieces);
+    // 1.7.5: Power BI now tags each row with the specific PUEX ID its pieces belong to
+    // (added Dec 2026 — distinguishes two patients shipping under one combined job/entry,
+    // which previously had no way to tell their same-named pieces apart). Stamp it onto
+    // every piece parsed from THIS row — a row's pieces all share the same PUEX ID, since
+    // Power BI emits one row per PUEX event. Blank on an older export (back-compat).
+    const puexId=col(row,'puex id','puexid','puex_id');
+    if(puexId) pieces.forEach(p=>{ p.puexId=puexId; });
     // Record-level Memory Download flag derived straight from the raw text. This does NOT
     // depend on piece names lining up between the daily and any stale SharePoint record,
     // so it's reliable even when an old record stored the piece under a different name.
@@ -2899,7 +2944,7 @@ function loadDaily(text, preRows){
     const shippedBy=fmtShippedBy(col(row,'assigned to','assignedto','assigned_to'));
     const exchKey=col(row,'exchkey','exch key','exch_key');
 
-    const inc={patientName,patientId,jobNum,soIds,pickupDate,entryId,shippedBy,exchKey,pieces,hasMemoryDownload,refSet:refTokens(soIds)};
+    const inc={patientName,patientId,jobNum,soIds,pickupDate,entryId,shippedBy,exchKey,pieces,puexId,hasMemoryDownload,refSet:refTokens(soIds)};
 
     // Reference # reused on a different Job #, regardless of patient — alert only.
     const incJobN=normIdStr(jobNum);
@@ -3286,7 +3331,46 @@ function dupMembershipMap(recs){
   });
   return m;
 }
-function pieceMatchKey(p){ return (p.type||'')+'|'+String(p.name||'').trim().toLowerCase(); }
+// 1.7.5: a tagged piece's key includes its PUEX ID so two patients sharing one combined
+// job/entry (each with their own PUEX) never pair up by name alone — see
+// buildCompletedCompare()'s fallback-by-name/serial matching below for what still finds
+// a match when one side predates PUEX ID tagging (no regression for legacy data).
+function pieceMatchKey(p){ return (p.puexId?p.puexId+'|':'')+(p.type||'')+'|'+String(p.name||'').trim().toLowerCase(); }
+// Same idea as pieceMatchKey() but without type — used by doMerge()'s own by-name piece
+// matching (1.4.27: type is intentionally not part of that match key).
+function pieceMatchKeyName(p){ return (p.puexId?p.puexId+'|':'')+String(p.name||'').trim().toLowerCase(); }
+
+// Groups a flat piece list (pieces or resolvedPieces) into buckets keyed by PUEX ID —
+// pieces with no puexId yet (legacy data, or a CSV row that genuinely had none) all share
+// one bucket under the key ''. Used by mergeResolvedPieces() below so a new PUEX event
+// can be added alongside existing ones instead of replacing them.
+function groupPiecesByPuex(list){
+  const m=new Map();
+  (list||[]).forEach(p=>{
+    const k=p.puexId||'';
+    if(!m.has(k)) m.set(k,[]);
+    m.get(k).push(p);
+  });
+  return m;
+}
+
+// 1.7.5 (bug fix): a Confirmed/Void row used to flat-replace the WHOLE resolvedPieces
+// array every time it matched a record (see loadConfirmedVoid()) — correct for the same
+// PUEX event reappearing in a later export (Brightree's newest numbers should win), but
+// wrong the moment a SECOND, genuinely different PUEX event matches the same record (two
+// patients shipping under one combined Appsmith entry/job) — the second event silently
+// wiped out the first one's confirmed numbers with no trace. Now: an incoming row with a
+// PUEX ID only ever replaces THAT PUEX's own bucket, leaving every other PUEX's (and any
+// untagged legacy) contribution untouched — so two different PUEX events on one record
+// sum instead of clobbering each other, while the same PUEX re-importing still correctly
+// refreshes to the newest numbers. An incoming row with NO PUEX ID (CSV predates the
+// column) falls back to the old whole-array replace, unchanged.
+function mergeResolvedPieces(existing, incoming, incPuexId){
+  if(!incPuexId) return incoming;
+  const buckets=groupPiecesByPuex(existing);
+  buckets.set(incPuexId, incoming);
+  return [].concat(...buckets.values());
+}
 
 // 1.5.1 (bug fix): unioning two piece lists by pieceMatchKey used to just drop the
 // "other" side's piece entirely on a key clash — silently losing whatever SGI had
@@ -3694,6 +3778,10 @@ function loadConfirmedVoid(text, preRows){
     if(nl>-1){patientName=rawName.slice(0,nl).trim();patientId=rawName.slice(nl+1).trim();}
     const rawPieces=col(row,'pieces');
     const pieces=parsePiecesDaily(rawPieces);
+    // 1.7.5: same per-row PUEX ID tag as Load Daily — see the matching comment there for
+    // the full rationale. Stamped onto every piece this row carries.
+    const puexId=col(row,'puex id','puexid','puex_id');
+    if(puexId) pieces.forEach(p=>{ p.puexId=puexId; });
     const jobNum=col(row,'job #','job#','jobnum','job number').replace(/\.00$/,'');
     const soIds=dedupeRefs(col(row,'otherids','other ids','so / puex ids','so/puex ids','reference','so_puex_ids'));
     const pickupDate=normDate(col(row,'pickup date','pickupdate'));
@@ -3708,7 +3796,7 @@ function loadConfirmedVoid(text, preRows){
       return;
     }
 
-    const inc={patientName,patientId,jobNum,soIds,entryId,exchKey,refSet:refTokens(soIds)};
+    const inc={patientName,patientId,jobNum,soIds,entryId,exchKey,puexId,refSet:refTokens(soIds)};
 
     const incJobN=normIdStr(jobNum);
     if(incJobN && inc.refSet.size){
@@ -3736,20 +3824,21 @@ function loadConfirmedVoid(text, preRows){
         // the confirmed qty for Confirmed rows), never derived from or written back onto
         // ex.pieces. That's the left/right split the Completed tab reads from.
         //
-        // One job # can legitimately have more than one Brightree pickup/exchange event
-        // (e.g. two patients shipping to the same address under one job). Since this
-        // match is by job#/reference/Entry ID — not pickup date — a second event's CSV
-        // row finds the SAME record here. resolvedPieces only has one slot, so a second
-        // event used to silently overwrite the first one's confirmed/void numbers with
-        // no trace. Per Antwain: no record gets merged without his consent. So once a
-        // record already has resolvedPieces on it, anything new goes to pendingResolved
-        // instead and waits for him to Approve or Reject it on the Completed tab — see
-        // approvePending()/rejectPending() and the "Pending Review" badge.
         // 1.4.18 (Antwain): a Confirmed or Void PUEX can't be un-confirmed or un-voided in
-        // Brightree, so MDR wins: the newest Confirmed/Void row always replaces what's on
-        // the record — its Brightree lines AND its status — instead of going to Pending
-        // Review. (Older Pending Review items already in the queue are left as they are.)
-        ex.resolvedPieces = pieces;
+        // Brightree, so MDR wins: the newest Confirmed/Void row for a given PUEX always
+        // replaces what's on the record for that PUEX.
+        //
+        // 1.7.5 (bug fix): one job # can legitimately have more than one Brightree
+        // pickup/exchange event (e.g. two patients shipping to the same address under one
+        // combined Appsmith entry/job, each with their own PUEX). Since this match is by
+        // job#/reference/Entry ID — not PUEX — a second event's CSV row finds the SAME
+        // record here. A flat `ex.resolvedPieces = pieces` used to let that second event
+        // silently overwrite the first one's confirmed/void numbers with no trace. Now
+        // that Power BI tags each row with its own PUEX ID, mergeResolvedPieces() only
+        // replaces that specific PUEX's own contribution — a different PUEX's existing
+        // contribution is left alone and summed alongside it. A row with no PUEX ID (an
+        // older export) falls back to the prior whole-array replace, unchanged.
+        ex.resolvedPieces = mergeResolvedPieces(ex.resolvedPieces, pieces, inc.puexId);
         // 1.5.6: same ExchKey refresh rule as loadDaily()'s doMerge() — PID/TRACKING can
         // change in place, and a pre-ExchKey record gets the key stamped on here.
         // mergeExchKey() protects a resolved PID/TRACKING from regressing back to its own
@@ -7552,7 +7641,12 @@ function mergePieceList(list){
   const order=[], groups=new Map();
   list.forEach(p=>{
     if(!p) return;
-    const key=p.name.toLowerCase();
+    // 1.7.5: group by PUEX ID + name, not name alone — two different PUEX events on one
+    // record (e.g. two patients sharing a combined job/entry) can have an identically-
+    // named piece, and those must stay separate lines, not get summed into one. Pieces
+    // with no puexId yet (legacy data, manual adds) all share the '' bucket, same as
+    // today — no behavior change for anything that predates PUEX ID tagging.
+    const key=(p.puexId||'')+'||'+p.name.toLowerCase();
     if(!groups.has(key)){ groups.set(key,[]); order.push(key); }
     groups.get(key).push(p);
   });
@@ -7573,6 +7667,7 @@ function mergePieceList(list){
     return {
       id:g[0].id,
       name:g[0].name,
+      puexId:g[0].puexId||'',
       type:'Pickup',
       // 1.5.0: a PURL member's expectedQty is a real request too (same as a
       // fromSource member) — it just never counts toward "real demand" in the
