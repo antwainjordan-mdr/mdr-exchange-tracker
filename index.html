@@ -885,6 +885,10 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
     </div>
     <div class="mbody" id="completedDetailBody"></div>
     <div class="mftr">
+      <button class="btn btn-sm" id="completedDeleteBtn" style="display:none;background:transparent;color:var(--red);border:1px solid var(--red);margin-right:auto;" title="Permanently delete this record">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        Delete Record
+      </button>
       <button class="btn btn-ghost" onclick="closeCompletedDetail()">Close</button>
     </div>
   </div>
@@ -1429,8 +1433,8 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.7.5';
-const BUILD_DATE = '2026-12-19';
+const VERSION = '1.8.0';
+const BUILD_DATE = '2026-12-22';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
 // Shown as v + VERSION, with the full version + build date in the title tooltip.
@@ -1444,6 +1448,13 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.8.0',
+    date:'Dec 22, 2026',
+    items:[
+      "New: a user on the lock-edit allowlist (🧩 Account Settings) can now permanently delete a record from the Completed tab, straight from its detail popup — for a true duplicate or a record that should never have existed. Same irreversible SharePoint delete already used for the non-kept side of a Find Duplicates merge, with the same confirm-before-delete warning. Everyone else doesn't see the button at all.",
+    ]
+  },
   {
     version:'1.7.5',
     date:'Dec 19, 2026',
@@ -5586,9 +5597,32 @@ function openCompletedDetail(id){
       <div class="fg"><label class="flabel">SGI Notes</label><div class="flocked" style="white-space:pre-wrap;height:auto;min-height:30px;" ${r.sgiNotes?`data-copy="${esc(r.sgiNotes)}" title="Click to copy"`:''}>${esc(r.sgiNotes)||'—'}</div></div>
       <div class="fg"><label class="flabel">MDR Notes</label><div class="flocked" style="white-space:pre-wrap;height:auto;min-height:30px;" ${r.mdrNotes?`data-copy="${esc(r.mdrNotes)}" title="Click to copy"`:''}>${esc(r.mdrNotes)||'—'}</div></div>
     </div>`;
+  // 1.8.0 — a user on the lock-edit allowlist can permanently delete this record from
+  // here; everyone else never sees the button at all (deleteCompletedRecord() checks
+  // canEditLocked() again too, so this isn't the only gate).
+  _completedDetailRecId = id;
+  const delBtn=document.getElementById('completedDeleteBtn');
+  delBtn.style.display = canEditLocked() ? '' : 'none';
+  delBtn.onclick = () => deleteCompletedRecord(id);
   document.getElementById('completedDetailOverlay').classList.add('open');
 }
-function closeCompletedDetail(){ document.getElementById('completedDetailOverlay').classList.remove('open'); }
+let _completedDetailRecId = null;
+function closeCompletedDetail(){ document.getElementById('completedDetailOverlay').classList.remove('open'); _completedDetailRecId=null; }
+// 1.8.0 — Completed tab: a user on the lock-edit allowlist can permanently delete a
+// sealed record straight from here (a true duplicate, a record that never should have
+// existed, etc.). Same irreversible SharePoint delete mergeDuplicatesFor() already uses
+// for the non-kept side of a merge — no undo in the app itself. Restricted to the
+// allowlist per Antwain (Dec 2026): every other destructive/override action in this app
+// is already gated the same way.
+function deleteCompletedRecord(id){
+  if(!canEditLocked()){ toast('Only a user on the lock-edit allowlist can delete a Completed record','e'); return; }
+  const r=records.find(x=>x.id===id); if(!r) return;
+  const label=`${displayPatientName(r.patientName)||'this patient'} — Job #${r.jobNum||'—'}`;
+  if(!confirm(`Permanently delete this Completed record for ${label}?\n\nThis removes it from SharePoint entirely. This cannot be undone.`)) return;
+  logAppAction('Completed Record Deleted', `${label} (Patient ID ${r.patientId||'—'})`);
+  closeCompletedDetail();
+  deleteRecordLocalAndSP(id);
+}
 
 function renderRow(r,rowNum){
   const status=rowStatus(r);

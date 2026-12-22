@@ -1,6 +1,6 @@
 # MDR Exchange Tracker
 
-**Version:** `1.7.5` (December 19, 2026)
+**Version:** `1.8.0` (December 22, 2026)
 **Owner:** Antwain Jordan, Medical Resources Inc. (MDR)
 **Live site:** https://antwainjordan-mdr.github.io/mdr-exchange-tracker/
 
@@ -8,8 +8,8 @@ A shared tracker for equipment exchanges and pickups between MDR and SGI Logisti
 
 ## Recent changes
 
-- **1.7.5** — Fixed a real data-loss bug on any job with more than one Brightree pickup/exchange event (e.g. twins/combined shipments): a second event's Confirmed/Void CSV row was silently overwriting the first one's confirmed quantities instead of adding to them. Power BI now tags every row with its own PUEX ID, and the app uses it to add a genuinely different event's numbers alongside what's already there instead of replacing it. The same PUEX ID tagging keeps same-named pieces (e.g. two patients who each have a "D Cylinder") correctly separated on the Daily/Active side too, with a conservative self-heal for existing records.
-- **1.7.4** — Completed tab now shows an always-visible "Showing X of Y records" line above the table, loads 100 rows at a time instead of 25, and starts loading the next batch well before you scroll to the bottom, so continuous scrolling feels less stop-and-go.
+- **1.8.0** — A user on the lock-edit allowlist can now permanently delete a record from the Completed tab, straight from its detail popup (a true duplicate, or a record that should never have existed). Same irreversible SharePoint delete already used for the non-kept side of a Find Duplicates merge, with the same confirm-before-delete warning. Everyone else doesn't see the button.
+- **1.7.5** — Fixed a real data-loss bug on any job with more than one Brightree pickup/exchange event (e.g. twins/combined shipments): a second event's Confirmed/Void CSV row was silently overwriting the first one's confirmed quantities instead of adding to them. Power BI now tags every row with its own PUEX ID, and the app uses it to add a genuinely different event's numbers alongside what's already there instead of replacing it.
 
 See [CHANGELOG.md](./CHANGELOG.md) for the full version history.
 
@@ -141,7 +141,9 @@ A single **📥 Load CSV** button handles everything. Power BI's **"MDR | SGI PU
 
 Click **✓ Completed** in the toolbar to open a separate, read-only view of every Confirmed/Void job. Click **← Back to Active** to return.
 
-**Columns:** Drop Off Date, Patient, Job #, **SGI**, **MDR Confirmed/Void**, **Actions**, Reference, Total Qty Confirmed/Voided, Match. Everything on this page is plain text — no checkboxes, no editable fields, no Select All; these records are sealed.
+**Columns:** Drop Off Date, Patient, Job #, **SGI**, **MDR Confirmed/Void**, **Actions**, Reference, Total Qty Confirmed/Voided, Match. Everything on this page is plain text — no checkboxes, no editable fields, no Select All; these records are sealed, except for the one allowlist-only action below.
+
+- **Deleting a record (lock-edit allowlist only):** open a record's detail popup — a **🗑 Delete Record** button appears in the footer only for someone on the lock-edit allowlist. Confirms before deleting, then permanently removes the record from SharePoint — same irreversible delete the duplicate-merge button already uses, no undo in the app itself.
 
 - **Stat bar:** Fulfilled / Satisfied / Abandoned counts (plus No Match if any), scoped to the same search box and Pending Review toggle as the rows on screen.
 - **SGI column** — requested quantity (from the Daily CSV) vs. what SGI actually entered at pickup. Always 2 quantities, never 3. A clean match: ✅ (confirmed) EXC/PKP 🔒 (from source) `[item] x3 🏷️ x3` (exact match). SGI returning less or more than requested is informational only, not an issue: 🔺 (less) / 🔻 (more). A piece SGI added by hand (not from the Daily CSV) always reads ✍🏼 on both sides. A piece SGI never checked in at all reads 🛑 (blank, never verified) and shows up in the Actions column asking to verify with SGI. If every piece on the job is zero or No Pickup is checked, the whole row reads 🚫 instead.

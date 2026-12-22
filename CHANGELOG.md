@@ -4,6 +4,10 @@ All notable changes to the MDR Exchange Tracker are documented in this file, new
 
 Versioning switched from date-slug build tags (e.g. `2026-11-06-qol-batch`) to SemVer (`MAJOR.MINOR.PATCH`) starting at `1.0.0` on November 8, 2026. Entries from before that date keep their original build tag as the historical record of what they were actually called at the time — they were not renumbered retroactively. See `README.md` for what SemVer means in this project and how to deploy a new version.
 
+## [1.8.0] - 2026-12-22
+### Added
+- Completed tab: a user on the lock-edit allowlist can now permanently delete a record straight from its detail popup (a true duplicate, or a record that should never have existed). Same irreversible SharePoint delete already used for the non-kept side of a Find Duplicates merge, with the same confirm-before-delete warning. Everyone else never sees the button.
+
 ## [1.7.5] - 2026-12-19
 ### Fixed
 - A real data-loss bug on any job with more than one Brightree pickup/exchange event (e.g. two patients shipping under one combined Appsmith entry, each with their own PUEX): a second event's Confirmed/Void CSV row was silently overwriting the first one's confirmed quantities instead of adding to them, so the Completed tab's MDR Confirmed total only ever reflected one of the two PUEX events. Power BI now tags every row with its own PUEX ID, and the app uses it to tell "the same PUEX reappearing" (still refreshes to the newest number, unchanged) apart from "a different PUEX on the same job" (now adds alongside what's already there instead of replacing it). A CSV without the PUEX ID column still behaves exactly as before.
