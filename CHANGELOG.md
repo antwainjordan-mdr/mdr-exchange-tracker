@@ -4,6 +4,14 @@ All notable changes to the MDR Exchange Tracker are documented in this file, new
 
 Versioning switched from date-slug build tags (e.g. `2026-11-06-qol-batch`) to SemVer (`MAJOR.MINOR.PATCH`) starting at `1.0.0` on November 8, 2026. Entries from before that date keep their original build tag as the historical record of what they were actually called at the time — they were not renumbered retroactively. See `README.md` for what SemVer means in this project and how to deploy a new version.
 
+## [1.9.0] - 2026-12-22
+### Added
+- 📎 Appsmith Correct (🧩 Settings, lock-edit allowlist only): a permanent, re-runnable tool that corrects Reference #s, Entry ID, Shipped By and Pickup Date against an Appsmith export (CSV). Matches each record by Entry ID first, falling back to an exact reference-set match when a record's own Entry ID is blank. Nothing is written until a before/after preview is reviewed and Apply is clicked; unchecked rows are skipped, and a CSV of exactly what changed can be downloaded afterward.
+- Reads Description text to extract each shipment's reference number(s): "SO"/"ONS"/"Sales Order" labels an SO reference, "PUEX"/"Pickup/Exchange" labels a PUEX reference, "PURL ######" is read as both an SO-range reference and the literal PURL token. An unlabeled number is read as SO (6 digits starting with 1), PUEX (5 digits starting with 3), or a Patient ID mention to leave alone (5 digits starting with 1 or 2).
+- A file row whose Description can't be resolved to any reference number, and a tracker record that matches nothing in the file at all, are both called out for manual review rather than guessed at.
+- When SGI reattempts a shipment without a new Appsmith entry, two different tracker records can end up matching the same Entry ID; the review list distinguishes them with a report-only "-1"/"-2" suffix — the Entry ID actually saved stays an exact, unsuffixed match to Appsmith's.
+- New "Brightree" theme — a cosmetic option matching Brightree's own light-blue-and-white look. The theme button now cycles Dark → Light → Brightree → Dark.
+
 ## [1.8.0] - 2026-12-22
 ### Added
 - Completed tab: a user on the lock-edit allowlist can now permanently delete a record straight from its detail popup (a true duplicate, or a record that should never have existed). Same irreversible SharePoint delete already used for the non-kept side of a Find Duplicates merge, with the same confirm-before-delete warning. Everyone else never sees the button.

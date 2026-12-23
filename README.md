@@ -1,6 +1,6 @@
 # MDR Exchange Tracker
 
-**Version:** `1.8.0` (December 22, 2026)
+**Version:** `1.9.0` (December 22, 2026)
 **Owner:** Antwain Jordan, Medical Resources Inc. (MDR)
 **Live site:** https://antwainjordan-mdr.github.io/mdr-exchange-tracker/
 
@@ -8,6 +8,7 @@ A shared tracker for equipment exchanges and pickups between MDR and SGI Logisti
 
 ## Recent changes
 
+- **1.9.0** — New 📎 Appsmith Correct tool (🧩 Settings, lock-edit allowlist only): a permanent, re-runnable correction tool that matches an Appsmith export to existing records by Entry ID (or an exact reference-set match when Entry ID is blank) and corrects Reference #s, Entry ID, Shipped By and Pickup Date. Nothing saves until you review a before/after preview and click Apply. Also adds a new 💠 Brightree theme (the theme button now cycles Dark → Light → Brightree → Dark).
 - **1.8.0** — A user on the lock-edit allowlist can now permanently delete a record from the Completed tab, straight from its detail popup (a true duplicate, or a record that should never have existed). Same irreversible SharePoint delete already used for the non-kept side of a Find Duplicates merge, with the same confirm-before-delete warning. Everyone else doesn't see the button.
 - **1.7.5** — Fixed a real data-loss bug on any job with more than one Brightree pickup/exchange event (e.g. twins/combined shipments): a second event's Confirmed/Void CSV row was silently overwriting the first one's confirmed quantities instead of adding to them. Power BI now tags every row with its own PUEX ID, and the app uses it to add a genuinely different event's numbers alongside what's already there instead of replacing it.
 

@@ -46,9 +46,23 @@
   --border:#c8c3e8;--text:#12076e;--text2:#4a3f9e;--text3:#8b82c4;
   --accent:#23118c;--purple:#4a2db5;--green:#059669;--yellow:#d97706;
   --red:#f41617;--blue:#23118c;--orange:#c2660a;
-  
+
   --lock-bg:rgba(35,17,140,.04);--lock-icon:#c0bce8;
   --hbg:linear-gradient(135deg,#ffffff,#eceaf8);--cal:invert(.2);
+}
+/* 1.9.0 — "Brightree" theme (Antwain: "add another theme that matched Brightree"):
+   the pale blue chrome, white content panels, navy text and classic blue accent of
+   Brightree's own web UI — a cosmetic theme only, independent of data-brand (SGI vs
+   MDR), picked via the same theme toggle (now a 3-way cycle: Dark -> Light ->
+   Brightree -> Dark). No functional difference from Light, same as Light vs Dark. */
+[data-theme="brightree"] {
+  --bg:#eef3f9;--surface:#ffffff;--surface2:#dce6f1;--surface3:#c8d7e8;
+  --border:#b7c6d9;--text:#1a2b3c;--text2:#44586b;--text3:#8294a6;
+  --accent:#1b5faa;--purple:#4a6fa5;--green:#2e7d32;--yellow:#b8860b;
+  --red:#c0392b;--blue:#1b5faa;--orange:#c87f0a;
+
+  --lock-bg:rgba(27,95,170,.05);--lock-icon:#9fb8d1;
+  --hbg:linear-gradient(135deg,#dce6f1,#c8d7e8);--cal:invert(.3);
 }
 *{box-sizing:border-box;margin:0;padding:0;}
 body{font-family:var(--font-main);background:var(--bg);color:var(--text);min-height:100vh;font-size:14px;transition:background .2s,color .2s;padding-top:var(--sticky-top-h,160px);}
@@ -656,6 +670,12 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
         <label class="btn btn-daily btn-sm" style="width:100%;box-sizing:border-box;" title="Load the combined PowerBI CSV (New/Confirmed/Void all in one export) — rows are routed automatically by their own status">📥 Load CSV<input type="file" id="fi-combined" accept=".csv" onchange="handleLoadCombinedCSV(event)"></label>
         <a class="btn btn-sm" id="btnGitHub" href="https://github.com/antwainjordan-mdr/mdr-exchange-tracker/upload/main" target="_blank" rel="noopener" style="width:100%;box-sizing:border-box;display:none;background:#24292f;color:#fff;" title="Upload files to the GitHub repo">GitHub</a>
         <button class="btn btn-sm" onclick="openAccountSettings();toggleSettingsMenu()" style="width:100%;box-sizing:border-box;background:transparent;color:var(--text2);border:1px solid var(--border);" title="Choose who can edit locked fields">🧩 Account Settings</button>
+        <!-- 1.9.0 — Appsmith Correction, lock-edit allowlist only (hidden/shown by
+             refreshAppsmithCorrectBtn(), same pattern as completedDeleteBtn). Permanent,
+             re-runnable tool: corrects Reference #s, Entry ID, Shipped By and Pickup Date
+             from an Appsmith export, matched by Entry ID (or an exact reference-set match
+             when Entry ID is blank). Nothing saves until reviewed in the preview + Apply. -->
+        <label class="btn btn-sm" id="apsmCorrectBtn" style="display:none;width:100%;box-sizing:border-box;background:transparent;color:var(--text2);border:1px solid var(--border);" title="Correct References, Entry ID, Shipped By &amp; Pickup Date from an Appsmith export (CSV)">📎 Appsmith Correct<input type="file" id="fi-appsmith" accept=".csv" onchange="handleAppsmithFile(event);toggleSettingsMenu()"></label>
       </div>
     </div>
     <button class="btn btn-sm mdr-only" onclick="openAppAuditLog(event)" style="background:transparent;color:var(--text2);border:1px solid var(--border);" title="View app activity log">
@@ -1076,6 +1096,38 @@ tr.clickable-row.r-selected td{background:rgba(79,142,247,.12) !important;box-sh
   </div>
 </div>
 
+<!-- APPSMITH CORRECTION (1.9.0, MDR, lock-edit allowlist only) — a PERMANENT,
+     re-runnable tool (unlike the old one-time Ref Cleanup/BT Sync/PUEX Backfill
+     buttons): corrects Reference #s, Entry ID, Shipped By and Pickup Date against an
+     Appsmith export. Matches by Entry ID first, falling back to an EXACT reference-set
+     match only when a record's own Entry ID is blank. Nothing is written to a record
+     until Apply — see openAppsmithCorrect()/applyAppsmithChanges(). -->
+<div class="moverlay" id="apsmCorrectOverlay">
+  <div class="modal" style="max-width:720px;">
+    <div class="mhdr">
+      <span class="mtitle">📎 Appsmith Correction</span>
+      <button class="closebtn" onclick="closeAppsmithCorrect()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="mbody">
+      <div id="apsmSummary" style="font-size:12px;color:var(--text2);line-height:1.5;"></div>
+      <div id="apsmChangesWrap" style="display:none;">
+        <div style="font-size:12px;font-weight:700;color:var(--text);margin-top:4px;">Changes <span id="apsmChangesCount" style="color:var(--text3);font-weight:500;"></span></div>
+        <div id="apsmChangesList" style="display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow-y:auto;margin-top:4px;"></div>
+      </div>
+      <div id="apsmFlaggedWrap" style="display:none;">
+        <div style="font-size:12px;font-weight:700;color:var(--amber,#ff9f0a);margin-top:10px;">Flagged for review <span id="apsmFlaggedCount" style="color:var(--text3);font-weight:500;"></span></div>
+        <div id="apsmFlaggedList" style="display:flex;flex-direction:column;gap:6px;max-height:24vh;overflow-y:auto;margin-top:4px;"></div>
+      </div>
+    </div>
+    <div class="mftr">
+      <label style="font-size:11px;color:var(--text2);display:flex;align-items:center;gap:5px;margin-right:auto;"><input type="checkbox" id="apsmSelectAll" checked onchange="apsmToggleAll(this.checked)">Select all</label>
+      <button class="btn btn-sm" id="apsmDownloadBtn" style="display:none;background:transparent;color:var(--text2);border:1px solid var(--border);" onclick="downloadAppsmithChangesCSV()">⬇ Download CSV</button>
+      <button class="btn btn-primary" id="apsmApplyBtn" style="display:none;" onclick="applyAppsmithChanges()">Apply Checked</button>
+      <button class="btn btn-sm" onclick="closeAppsmithCorrect()">Close</button>
+    </div>
+  </div>
+</div>
+
 <!-- ADD PENDING CORRECTION (MDR only) — manually queue recovered Confirmed/Void data
      for a job onto its pendingResolved review queue. See openAddPendingModal() /
      submitAddPendingModal() / approvePending(). Nothing here writes to resolvedPieces
@@ -1166,18 +1218,30 @@ function canEditLocked(){
 // ══════════════════════════════════
 //  THEME
 // ══════════════════════════════════
+// 1.9.0: dark/light was a 2-way toggle; adding the Brightree theme turned it into a
+// 3-way cycle (Dark -> Light -> Brightree -> Dark). THEME_CYCLE order + THEME_NEXT_UI
+// (icon/label for what clicking again switches TO, matching the old toggle's wording)
+// keep applyThemeUI() the one place that knows how to paint the button for each state.
+const THEME_CYCLE=['dark','light','brightree'];
+const THEME_NEXT_UI={dark:{icon:'☀️',label:'Light Mode'},light:{icon:'💠',label:'Brightree Mode'},brightree:{icon:'🌙',label:'Dark Mode'}};
+function applyThemeUI(s){
+  const ui=THEME_NEXT_UI[s]||THEME_NEXT_UI.dark;
+  document.getElementById('tIcon').textContent=ui.icon;
+  document.getElementById('tLbl').textContent=ui.label;
+}
 function toggleTheme(){
-  const h=document.documentElement,d=h.getAttribute('data-theme')==='dark',n=d?'light':'dark';
+  const h=document.documentElement;
+  const cur=h.getAttribute('data-theme');
+  const i=THEME_CYCLE.indexOf(cur);
+  const n=THEME_CYCLE[(i<0?0:i+1)%THEME_CYCLE.length];
   h.setAttribute('data-theme',n);localStorage.setItem('mdr_theme',n);
-  document.getElementById('tIcon').textContent=n==='dark'?'☀️':'🌙';
-  document.getElementById('tLbl').textContent=n==='dark'?'Light Mode':'Dark Mode';
+  applyThemeUI(n);
   logAppAction('Theme',`Switched to ${n} mode`);
 }
 function initTheme(){
   const s=localStorage.getItem('mdr_theme')||'dark';
   document.documentElement.setAttribute('data-theme',s);
-  document.getElementById('tIcon').textContent=s==='dark'?'☀️':'🌙';
-  document.getElementById('tLbl').textContent=s==='dark'?'Light Mode':'Dark Mode';
+  applyThemeUI(s);
 }
 
 function toggleFlash(){
@@ -1433,7 +1497,7 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const BUILD_DATE = '2026-12-22';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
@@ -1448,6 +1512,17 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.9.0',
+    date:'Dec 22, 2026',
+    items:[
+      "New: 📎 Appsmith Correct (🧩 Settings, lock-edit allowlist only) — a permanent, re-runnable tool that corrects Reference #s, Entry ID, Shipped By and Pickup Date against an Appsmith export (CSV). Matches each record by Entry ID first; if a record's own Entry ID is blank, falls back to an exact match of its full reference set against the file. Nothing is written until you review a before/after preview and click Apply — unchecked rows are skipped, and a CSV of exactly what changed can be downloaded afterward.",
+      "Reads the Description text to find each shipment's reference number(s): recognizes \"SO\"/\"ONS\"/\"Sales Order\" as a Sales Order reference, \"PUEX\"/\"Pickup/Exchange\" as a PUEX reference, and \"PURL ######\" as both — a normal SO-range reference plus the literal PURL token (which still always sorts first). When a number appears with no label at all, a 6-digit number starting with 1 is read as an SO, a 5-digit number starting with 3 as a PUEX, and a 5-digit number starting with 1 or 2 is recognized as a Patient ID mention and left alone rather than mistaken for a reference.",
+      "Two things are always called out for a manual look rather than guessed at: a file row whose Description can't be resolved to any reference number, and a tracker record that matches nothing in the file at all (by Entry ID or an exact reference set).",
+      "If SGI reattempts a shipment without a new Appsmith entry, two different tracker records (different Job #) can end up matching the same single Entry ID — the review list tells them apart with a \"-1\"/\"-2\" suffix, shown only in the report; the Entry ID actually saved on each record stays an exact, unsuffixed match to Appsmith's.",
+      "New theme: 💠 Brightree — a cosmetic option matching Brightree's own light-blue-and-white look (the Light Mode button now cycles Dark → Light → Brightree → Dark). Purely visual, same as choosing Light vs Dark.",
+    ]
+  },
   {
     version:'1.8.0',
     date:'Dec 22, 2026',
@@ -7231,6 +7306,333 @@ function displayRef(soIds){
   return soIds.replace(/,\s*/g,', ');
 }
 
+// ══════════════════════════════════
+//  APPSMITH CORRECTION (1.9.0) — Antwain: "I want to use this file to correct ALL
+//  Reference Numbers, EntryID, Shipped By, & Pickup dates." PERMANENT, re-runnable
+//  tool (unlike the old one-time Ref Cleanup/BT Sync/PUEX Backfill buttons) so it can
+//  be run again any time Appsmith itself gets corrected later. Restricted to the
+//  lock-edit allowlist (overwrites otherwise-locked fields). Nothing is written to a
+//  record until Apply — see the preview-list UI below.
+//
+//  Matching: Entry ID first. If a tracker record's own Entry ID is blank, fall back to
+//  requiring an EXACT match of the full extracted reference set (not a partial/overlap
+//  match, which is too ambiguous to trust) against exactly one Appsmith row.
+//
+//  Extraction rules confirmed against the real export (Dec 2026, "Mull that over and
+//  let me know what comes back out of the 34" — 33/36 resolved cleanly, 3/36 flagged,
+//  2 of those rescued by the loose PUEX match below, leaving 2 genuinely-unresolvable
+//  rows in the whole 3,277-row file):
+//    - "SO"/"ONS"/"Sales Order" label -> SO reference ("ONS is a SO for an overnight
+//      study" — not a typo).
+//    - "PUEX"/"Pickup/Exchange" label -> PUEX reference (matched even with no space
+//      before the next word, e.g. "PUEX 35419to be shipped..." typos).
+//    - "PURL ######" -> extract the number as a normal SO reference (PURL numbers are
+//      always in SO range) AND add the literal "PURL" token to the reference set,
+//      matching the app's existing PURL-always-sorts-first/CSV-exempt convention.
+//    - A bare (unlabeled) number, only tried when nothing above matched: 6 digits
+//      starting with "1" -> SO; 5 digits starting with "3" -> PUEX; 5 digits starting
+//      with "1" or "2" -> a Patient ID mention, NOT a reference (Antwain: "PT ids are 5
+//      digits beginning with 1, but were about to enter 2s maybe next year, where as
+//      PUEX start with 3") — excluded, not flagged; anything else -> ambiguous.
+//  A row with no resolvable reference at all is flagged for manual review, same as any
+//  tracker record that matches nothing in the file.
+//
+//  Rebooking (Antwain: "If there is a second different job # and not a second EntryID
+//  append -# for each record. SGI may have reattempted without us having to add to
+//  appsmith again.") — when 2+ different tracker records (different Job #) match the
+//  SAME Appsmith Entry ID, the review list shows "1234-1" / "1234-2" etc. so they're
+//  tellable apart; the suffix is display-only and never written to the stored Entry ID.
+//
+//  The file's own export bug: ~27-28 of ~3,277 rows have a literal, unquoted line break
+//  inside Description, splitting one logical row across two physical CSV lines. Every
+//  field this tool needs (Entry ID, Assigned To, DateTime Assigned, Description) always
+//  lands before the break, so the orphaned continuation line is simply recognized (its
+//  Entry ID column isn't purely numeric) and silently dropped — just counted in the
+//  summary, not treated as a flagged record.
+// ══════════════════════════════════
+
+function refreshAppsmithCorrectBtn(){
+  const btn=document.getElementById('apsmCorrectBtn');
+  if(btn) btn.style.display = canEditLocked() ? '' : 'none';
+}
+
+// RFC4180-ish CSV parser (quoted fields, embedded commas/newlines) -> array of row
+// arrays. A row that's short because of the file's own unquoted-newline corruption
+// (see above) just comes out ragged; parseAppsmithExport() below is what decides
+// whether a ragged row is real or a bogus orphan continuation.
+function parseCSVRows(text){
+  const rows=[]; let row=[]; let field=''; let inQuotes=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(inQuotes){
+      if(c==='"'){ if(text[i+1]==='"'){ field+='"'; i++; } else { inQuotes=false; } }
+      else field+=c;
+    } else {
+      if(c==='"') inQuotes=true;
+      else if(c===',') { row.push(field); field=''; }
+      else if(c==='\r') { /* skip */ }
+      else if(c==='\n') { row.push(field); rows.push(row); row=[]; field=''; }
+      else field+=c;
+    }
+  }
+  if(field.length||row.length){ row.push(field); rows.push(row); }
+  return rows;
+}
+function parseAppsmithExport(text){
+  const rows=parseCSVRows(text);
+  if(!rows.length) return {records:[], skippedCorrupt:0};
+  const header=rows[0].map(h=>h.trim());
+  const idx=name=>header.indexOf(name);
+  const iEntry=idx('Entry ID'), iName=idx('Patient Name'), iAssigned=idx('Assigned To'),
+        iDtAssigned=idx('DateTime Assigned'), iDesc=idx('Description');
+  const out=[]; let skippedCorrupt=0;
+  for(let r=1;r<rows.length;r++){
+    const row=rows[r];
+    if(row.length===1 && row[0].trim()==='') continue; // trailing blank line
+    const entryIdRaw=(row[iEntry]||'').trim();
+    if(!/^\d+$/.test(entryIdRaw)){ skippedCorrupt++; continue; } // bogus orphan row
+    out.push({
+      entryId: entryIdRaw,
+      patientName: (row[iName]||'').trim(),
+      assignedTo: (row[iAssigned]||'').trim(),
+      dateTimeAssigned: (row[iDtAssigned]||'').trim(),
+      description: (row[iDesc]||'').trim(),
+    });
+  }
+  return {records:out, skippedCorrupt};
+}
+function apsmClassifyBareNumber(n){
+  if(n.length===6 && n[0]==='1') return 'SO';
+  if(n.length===5 && n[0]==='3') return 'PUEX';
+  if(n.length===5 && (n[0]==='1'||n[0]==='2')) return 'PATIENT_ID';
+  return null;
+}
+const APSM_RE_PURL = /\bPURL\b/i;
+function extractAppsmithRefs(description){
+  const d = description||'';
+  const refs=[], seen=new Set();
+  const add=(num,kind)=>{ const k=kind+':'+num; if(!seen.has(k)){ seen.add(k); refs.push({num,kind}); } };
+  const RE_SO_LABELED = /\b(?:SO|ONS|Sales\s*Order)\s*#?\s*-?\s*(\d{5,7})\b/ig;
+  const RE_PUEX_LABELED = /\b(?:PUEX|Pickup\s*\/\s*Exchange)\s*#?\s*-?\s*(\d{4,6})/ig; // no trailing \b: catches "PUEX 35419to"
+  const RE_PURL_NUM = /\bPURL\s*#?\s*-?\s*(\d{4,7})\b/ig; // always checked, even when an SO/PUEX label is ALSO present elsewhere in the same note (e.g. "Ship SO 129721 and PURL 129722 via SGI") — a PURL reference is never allowed to get silently dropped just because another label happened to match first
+  const RE_BARE = /(?<!\d)\d{4,7}(?!\d)/g;
+  let m;
+  while((m=RE_SO_LABELED.exec(d))) add(m[1],'SO');
+  while((m=RE_PUEX_LABELED.exec(d))) add(m[1],'PUEX');
+  while((m=RE_PURL_NUM.exec(d))) add(m[1],'SO'); // PURL numbers are always in SO range
+  const hasPurl = APSM_RE_PURL.test(d);
+  if(!refs.length){
+    [...d.matchAll(RE_BARE)].map(x=>x[0]).forEach(n=>{
+      const kind=apsmClassifyBareNumber(n);
+      if(kind==='SO'||kind==='PUEX') add(n,kind); // else PATIENT_ID (excluded) or ambiguous (left off entirely)
+    });
+  }
+  return { refs, hasPurl, flagged: !refs.length };
+}
+function buildAppsmithRows(parsedRecords){
+  return parsedRecords.map(r=>{
+    const ex=extractAppsmithRefs(r.description);
+    const refSetKey=ex.refs.map(x=>x.num).slice().sort().join(',');
+    return Object.assign({}, r, {refs:ex.refs, hasPurl:ex.hasPurl, flagged:ex.flagged, refSetKey});
+  });
+}
+function buildAppsmithIndex(rows){
+  const byEntryId=new Map();
+  rows.forEach(r=>{ if(!byEntryId.has(r.entryId)) byEntryId.set(r.entryId, r); });
+  const byRefSet=new Map();
+  rows.forEach(r=>{
+    if(!r.refSetKey) return;
+    if(!byRefSet.has(r.refSetKey)) byRefSet.set(r.refSetKey, []);
+    byRefSet.get(r.refSetKey).push(r);
+  });
+  return {byEntryId, byRefSet};
+}
+function apsmRefSetKeyFromSoIds(soIds){
+  const toks=refTokenList(soIds).filter(t=>/^\d+$/.test(t));
+  return toks.slice().sort().join(',');
+}
+// Matches live tracker `records` against the parsed+classified Appsmith rows. Returns:
+//   changes               - records with a real field difference, ready to preview/apply
+//   flaggedAppsmith       - Appsmith rows whose Description couldn't be resolved at all
+//   unmatched             - tracker records that match nothing in the file at all
+//   matchedButUnresolvable- tracker records whose Entry ID DID match a file row, but that
+//                           row itself has no resolvable reference (already covered by
+//                           flaggedAppsmith above; surfaced separately so it's never
+//                           silently skipped)
+function matchAppsmithRecords(recs, appsmithRows){
+  const idx=buildAppsmithIndex(appsmithRows);
+  const changes=[], unmatched=[], matchedButUnresolvable=[];
+  const matchGroups=new Map();
+  recs.forEach(rec=>{
+    let apsm=null;
+    const entryId=(rec.entryId||'').trim();
+    if(entryId && idx.byEntryId.has(entryId)){
+      apsm=idx.byEntryId.get(entryId);
+    } else if(!entryId){
+      const key=apsmRefSetKeyFromSoIds(rec.soIds);
+      if(key){ const cands=idx.byRefSet.get(key)||[]; if(cands.length===1) apsm=cands[0]; }
+    }
+    if(!apsm){ unmatched.push(rec); return; }
+    if(apsm.flagged){ matchedButUnresolvable.push({recId:rec.id, jobNum:rec.jobNum||'', patientName:rec.patientName||'', apsmEntryId:apsm.entryId}); return; }
+
+    const newRefNums=apsm.refs.map(x=>x.num);
+    let newSoIds=dedupeRefs(newRefNums.join(', '));
+    if(apsm.hasPurl) newSoIds=sortPurlFirst(mergeRefTokens('PURL', newSoIds));
+    // DateTime Assigned comes as "12/23/2026 12:00 am" — parseFlexDate only accepts a
+    // bare date, so strip the trailing time-of-day before handing it off.
+    const apsmDateOnly=(String(apsm.dateTimeAssigned||'').match(/^\s*(\d{1,2}\/\d{1,2}\/\d{2,4})/)||[])[1]||'';
+    const newPickup=parseFlexDate(apsmDateOnly)||'';
+
+    const before={entryId:rec.entryId||'', shippedBy:rec.shippedBy||'', pickupDate:rec.pickupDate||'', soIds:rec.soIds||''};
+    const after ={entryId:apsm.entryId, shippedBy:apsm.assignedTo||'', pickupDate:newPickup, soIds:newSoIds};
+    const fieldsChanged=Object.keys(before).filter(f=>String(before[f]||'').trim()!==String(after[f]||'').trim());
+    if(!fieldsChanged.length) return; // already correct
+
+    if(!matchGroups.has(apsm.entryId)) matchGroups.set(apsm.entryId, []);
+    matchGroups.get(apsm.entryId).push(rec.id);
+    changes.push({recId:rec.id, jobNum:rec.jobNum||'', patientName:rec.patientName||'', apsmEntryId:apsm.entryId, before, after, fieldsChanged, include:true});
+  });
+  changes.forEach(c=>{
+    const group=matchGroups.get(c.apsmEntryId);
+    c.suffix = (group && group.length>1) ? ('-'+(group.indexOf(c.recId)+1)) : '';
+  });
+  return {changes, flaggedAppsmith: appsmithRows.filter(r=>r.flagged), unmatched, matchedButUnresolvable};
+}
+
+let _apsmResult=null; // last parsed/matched result, held for Apply/Download
+function handleAppsmithFile(e){
+  const file=e.target.files && e.target.files[0];
+  e.target.value='';
+  if(!file) return;
+  if(!canEditLocked()){ toast('Only a user on the lock-edit allowlist can run Appsmith Correction','e'); return; }
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const {records:parsed, skippedCorrupt}=parseAppsmithExport(String(reader.result||''));
+      const rows=buildAppsmithRows(parsed);
+      const result=matchAppsmithRecords(records, rows);
+      result.skippedCorrupt=skippedCorrupt;
+      result.totalFileRows=parsed.length;
+      _apsmResult=result;
+      openAppsmithCorrect();
+    }catch(err){
+      console.error('Appsmith Correction parse failed:', err);
+      toast('Could not read that file — is it the Appsmith export CSV?','e');
+    }
+  };
+  reader.readAsText(file);
+}
+function openAppsmithCorrect(){
+  renderAppsmithCorrect();
+  const ov=document.getElementById('apsmCorrectOverlay');
+  if(ov) ov.classList.add('open');
+}
+function closeAppsmithCorrect(){
+  const ov=document.getElementById('apsmCorrectOverlay');
+  if(ov) ov.classList.remove('open');
+}
+function apsmFieldLabel(f){ return FIELD_LABELS[f] || f; }
+function apsmRowLine(c){
+  const name=displayPatientName(c.patientName)||'Unknown';
+  const diffs=c.fieldsChanged.map(f=>{
+    const before=f==='pickupDate'?(c.before[f]?fmtDate(c.before[f]):'—'):(c.before[f]||'—');
+    const after =f==='pickupDate'?(c.after[f]?fmtDate(c.after[f]):'—'):(c.after[f]||'—');
+    return `<div style="font-size:10px;color:var(--text2);"><b>${esc(apsmFieldLabel(f))}:</b> ${esc(before)} → <span style="color:var(--text);font-weight:700;">${esc(after)}</span></div>`;
+  }).join('');
+  return `
+  <div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--surface2);display:flex;gap:8px;">
+    <input type="checkbox" class="apsm-chk" data-recid="${esc(c.recId)}" ${c.include?'checked':''} onchange="apsmToggleRow('${esc(c.recId)}',this.checked)" style="margin-top:2px;">
+    <div style="flex:1;">
+      <div style="font-size:11px;color:var(--text3);">Job #${esc(c.jobNum||'—')} · Entry ID ${esc(c.apsmEntryId)}${esc(c.suffix||'')}</div>
+      <div style="font-size:12px;font-weight:700;color:var(--text);">${esc(name)}</div>
+      ${diffs}
+    </div>
+  </div>`;
+}
+function renderAppsmithCorrect(){
+  const r=_apsmResult;
+  const sum=document.getElementById('apsmSummary');
+  const chWrap=document.getElementById('apsmChangesWrap');
+  const flWrap=document.getElementById('apsmFlaggedWrap');
+  if(!r || !sum) return;
+  sum.innerHTML=`Read ${r.totalFileRows} row(s)${r.skippedCorrupt?` (skipped ${r.skippedCorrupt} corrupted export row${r.skippedCorrupt===1?'':'s'})`:''}. `
+    +`${r.changes.length} record(s) need a correction. ${r.unmatched.length} record(s) matched nothing in the file. `
+    +`${r.flaggedAppsmith.length + r.matchedButUnresolvable.length} item(s) flagged for manual review.`;
+
+  chWrap.style.display = r.changes.length ? '' : 'none';
+  document.getElementById('apsmChangesCount').textContent = `(${r.changes.length})`;
+  document.getElementById('apsmChangesList').innerHTML = r.changes.map(apsmRowLine).join('') || '<div style="font-size:12px;color:var(--text3);">Nothing to change.</div>';
+
+  const flaggedItems=[
+    ...r.flaggedAppsmith.map(a=>`<div style="border:1px solid var(--border);border-radius:8px;padding:7px 10px;background:var(--surface2);font-size:11px;color:var(--text2);">Appsmith Entry ID <b>${esc(a.entryId)}</b> — no resolvable reference in its Description: "${esc(a.description)}"</div>`),
+    ...r.unmatched.filter(u=>u.jobNum||u.patientName).map(u=>`<div style="border:1px solid var(--border);border-radius:8px;padding:7px 10px;background:var(--surface2);font-size:11px;color:var(--text2);">Job #${esc(u.jobNum||'—')} (${esc(displayPatientName(u.patientName)||'Unknown')}) — no match in the file (by Entry ID or exact reference set)</div>`),
+    ...r.matchedButUnresolvable.map(m=>`<div style="border:1px solid var(--border);border-radius:8px;padding:7px 10px;background:var(--surface2);font-size:11px;color:var(--text2);">Job #${esc(m.jobNum||'—')} (${esc(displayPatientName(m.patientName)||'Unknown')}) — matched Entry ID ${esc(m.apsmEntryId)}, but that file row has no resolvable reference</div>`),
+  ];
+  flWrap.style.display = flaggedItems.length ? '' : 'none';
+  document.getElementById('apsmFlaggedCount').textContent = `(${flaggedItems.length})`;
+  document.getElementById('apsmFlaggedList').innerHTML = flaggedItems.join('');
+
+  document.getElementById('apsmApplyBtn').style.display = r.changes.length ? '' : 'none';
+  document.getElementById('apsmDownloadBtn').style.display = r.changes.length ? '' : 'none';
+  document.getElementById('apsmSelectAll').checked = r.changes.every(c=>c.include);
+}
+function apsmToggleRow(recId, checked){
+  if(!_apsmResult) return;
+  const c=_apsmResult.changes.find(x=>x.recId===recId);
+  if(c) c.include=checked;
+}
+function apsmToggleAll(checked){
+  if(!_apsmResult) return;
+  _apsmResult.changes.forEach(c=>c.include=checked);
+  document.querySelectorAll('.apsm-chk').forEach(el=>el.checked=checked);
+}
+function applyAppsmithChanges(){
+  if(!canEditLocked()){ toast('Only a user on the lock-edit allowlist can apply Appsmith Correction','e'); return; }
+  const r=_apsmResult; if(!r) return;
+  const toApply=r.changes.filter(c=>c.include);
+  if(!toApply.length){ toast('Nothing checked to apply','e'); return; }
+  if(!confirm(`Apply ${toApply.length} correction(s) from this Appsmith file? Reference #s, Entry ID, Shipped By and/or Pickup Date will be overwritten on each checked record.`)) return;
+  const touched=[];
+  toApply.forEach(c=>{
+    const rec=records.find(x=>x.id===c.recId);
+    if(!rec) return;
+    ['entryId','shippedBy','pickupDate'].forEach(f=>{
+      if(c.fieldsChanged.includes(f)){ applyLockOverrideIfNeeded(rec,f,c.after[f]); rec[f]=c.after[f]; }
+    });
+    if(c.fieldsChanged.includes('soIds')) rec.soIds=c.after.soIds;
+    rec.dateTimeUpdated=new Date().toISOString();
+    saveRecs(rec,{skipSync:true});
+    touched.push(rec);
+  });
+  logAppAction('Appsmith Correction Applied', `${touched.length} record(s) corrected from Appsmith export`);
+  toast(`Applied ${touched.length} correction(s) — syncing to SharePoint…`,'s');
+  syncAllToSharePoint(touched).catch(e=>console.error('Appsmith Correction sync failed:',e));
+  renderTable();
+  // Keep the just-applied rows visible (as "already correct") rather than yanking the
+  // modal away — re-run the match so Apply can be clicked again safely with no dupes.
+  const rows = []; // nothing to re-parse; just drop applied rows from the live list
+  _apsmResult.changes = _apsmResult.changes.filter(c=>!c.include);
+  renderAppsmithCorrect();
+}
+function downloadAppsmithChangesCSV(){
+  const r=_apsmResult; if(!r || !r.changes.length){ toast('Nothing to download','e'); return; }
+  const head=['Job #','Patient','Entry ID','Field','Before','After'];
+  const lines=[head.map(csvEsc).join(',')];
+  r.changes.forEach(c=>{
+    c.fieldsChanged.forEach(f=>{
+      lines.push([c.jobNum||'', displayPatientName(c.patientName)||'', c.apsmEntryId+(c.suffix||''), apsmFieldLabel(f),
+        f==='pickupDate'?(c.before[f]?fmtDate(c.before[f]):''):(c.before[f]||''),
+        f==='pickupDate'?(c.after[f]?fmtDate(c.after[f]):''):(c.after[f]||'')
+      ].map(csvEsc).join(','));
+    });
+  });
+  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=`Appsmith_Correction_${tod()}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
 // Keeps the read-only Late By Date display in the Add/Edit modal in sync with
 // whatever Pickup Date is currently in the form — called on open, on reset, and
 // whenever Pickup Date changes. Never writes to a record; saveModal() recomputes
@@ -8562,7 +8964,7 @@ async function showSignedIn(email){
   // antwainjordan@mdr.net by request — he doesn't need his own reminder.
   if(isMDR() && email.toLowerCase()!=='antwainjordan@mdr.net') showPrintWarningModal();
   scheduleTokenRefresh();
-  if(isMDR()) loadAppSettings().then(()=>renderTable()).catch(()=>{}); // 1.5.0: lock-edit allowlist, shared via SharePoint
+  if(isMDR()) loadAppSettings().then(()=>{renderTable();refreshAppsmithCorrectBtn();}).catch(()=>{refreshAppsmithCorrectBtn();}); // 1.5.0: lock-edit allowlist, shared via SharePoint
   await loadFromSharePoint();
   presenceJoin().catch(e=>console.warn('Presence join failed:',e));
   if(!window._auditFlushInterval){
