@@ -4,6 +4,11 @@ All notable changes to the MDR Exchange Tracker are documented in this file, new
 
 Versioning switched from date-slug build tags (e.g. `2026-11-06-qol-batch`) to SemVer (`MAJOR.MINOR.PATCH`) starting at `1.0.0` on November 8, 2026. Entries from before that date keep their original build tag as the historical record of what they were actually called at the time — they were not renumbered retroactively. See `README.md` for what SemVer means in this project and how to deploy a new version.
 
+## [1.9.1] - 2026-12-23
+### Added
+- Completed tab, lock-edit allowlist only: Patient ID is now editable from a record's detail popup. Entering a corrected ID shows a dropdown of every distinct Patient Name already on file for that exact ID when there's more than one (a typo'd spelling); picking one saves both together. A single name on file fills in automatically; an ID with no history saves just the ID.
+- Correcting Patient ID here also refreshes the Patient ID component of the record's ExchKey, so a later Appsmith/data.csv load doesn't carry the old ID forward.
+
 ## [1.9.0] - 2026-12-22
 ### Added
 - 📎 Appsmith Correct (🧩 Settings, lock-edit allowlist only): a permanent, re-runnable tool that corrects Reference #s, Entry ID, Shipped By and Pickup Date against an Appsmith export (CSV). Matches each record by Entry ID first, falling back to an exact reference-set match when a record's own Entry ID is blank. Nothing is written until a before/after preview is reviewed and Apply is clicked; unchecked rows are skipped, and a CSV of exactly what changed can be downloaded afterward.

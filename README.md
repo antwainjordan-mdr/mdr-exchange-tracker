@@ -1,6 +1,6 @@
 # MDR Exchange Tracker
 
-**Version:** `1.9.0` (December 22, 2026)
+**Version:** `1.9.1` (December 23, 2026)
 **Owner:** Antwain Jordan, Medical Resources Inc. (MDR)
 **Live site:** https://antwainjordan-mdr.github.io/mdr-exchange-tracker/
 
@@ -8,6 +8,7 @@ A shared tracker for equipment exchanges and pickups between MDR and SGI Logisti
 
 ## Recent changes
 
+- **1.9.1** — Completed tab, lock-edit allowlist only: Patient ID is now editable from a record's detail popup. If more than one Patient Name is on file for the corrected ID, a dropdown lets you pick the right one (works through typos); a single name auto-fills; an ID with no history just saves the ID. Also keeps the record's ExchKey Patient ID in sync.
 - **1.9.0** — New 📎 Appsmith Correct tool (🧩 Settings, lock-edit allowlist only): a permanent, re-runnable correction tool that matches an Appsmith export to existing records by Entry ID (or an exact reference-set match when Entry ID is blank) and corrects Reference #s, Entry ID, Shipped By and Pickup Date. Nothing saves until you review a before/after preview and click Apply. Also adds a new 💠 Brightree theme (the theme button now cycles Dark → Light → Brightree → Dark).
 - **1.8.0** — A user on the lock-edit allowlist can now permanently delete a record from the Completed tab, straight from its detail popup (a true duplicate, or a record that should never have existed). Same irreversible SharePoint delete already used for the non-kept side of a Find Duplicates merge, with the same confirm-before-delete warning. Everyone else doesn't see the button.
 - **1.7.5** — Fixed a real data-loss bug on any job with more than one Brightree pickup/exchange event (e.g. twins/combined shipments): a second event's Confirmed/Void CSV row was silently overwriting the first one's confirmed quantities instead of adding to them. Power BI now tags every row with its own PUEX ID, and the app uses it to add a genuinely different event's numbers alongside what's already there instead of replacing it.
@@ -145,6 +146,8 @@ Click **✓ Completed** in the toolbar to open a separate, read-only view of eve
 **Columns:** Drop Off Date, Patient, Job #, **SGI**, **MDR Confirmed/Void**, **Actions**, Reference, Total Qty Confirmed/Voided, Match. Everything on this page is plain text — no checkboxes, no editable fields, no Select All; these records are sealed, except for the one allowlist-only action below.
 
 - **Deleting a record (lock-edit allowlist only):** open a record's detail popup — a **🗑 Delete Record** button appears in the footer only for someone on the lock-edit allowlist. Confirms before deleting, then permanently removes the record from SharePoint — same irreversible delete the duplicate-merge button already uses, no undo in the app itself.
+
+- **Correcting Patient ID (lock-edit allowlist only):** in that same detail popup, Patient ID is an editable field instead of the plain locked display. Type a corrected ID — if more than one Patient Name is already on file for that exact ID (usually a typo'd spelling), a dropdown of the real options appears; picking one saves the ID and the name together. A single name on file fills in automatically; an ID with no history on file just saves the ID itself. Also keeps the record's ExchKey Patient ID in sync so a later Appsmith/data.csv load doesn't carry the old ID forward.
 
 - **Stat bar:** Fulfilled / Satisfied / Abandoned counts (plus No Match if any), scoped to the same search box and Pending Review toggle as the rows on screen.
 - **SGI column** — requested quantity (from the Daily CSV) vs. what SGI actually entered at pickup. Always 2 quantities, never 3. A clean match: ✅ (confirmed) EXC/PKP 🔒 (from source) `[item] x3 🏷️ x3` (exact match). SGI returning less or more than requested is informational only, not an issue: 🔺 (less) / 🔻 (more). A piece SGI added by hand (not from the Daily CSV) always reads ✍🏼 on both sides. A piece SGI never checked in at all reads 🛑 (blank, never verified) and shows up in the Actions column asking to verify with SGI. If every piece on the job is zero or No Pickup is checked, the whole row reads 🚫 instead.

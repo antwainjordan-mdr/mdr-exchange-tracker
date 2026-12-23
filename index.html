@@ -1497,8 +1497,8 @@ function applyNotesCollapse(){
 // to SemVer starting at 1.0.0 on 2026-11-08. Older CHANGELOG entries below keep their
 // original `build:` date-slug key as a historical record of what they were actually
 // called at the time — they were never renumbered retroactively.
-const VERSION = '1.9.0';
-const BUILD_DATE = '2026-12-22';
+const VERSION = '1.9.1';
+const BUILD_DATE = '2026-12-23';
 console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78bfa;font-weight:bold');
 // Request: "Add an App Version label next to the logo and app title, top left."
 // Shown as v + VERSION, with the full version + build date in the title tooltip.
@@ -1512,6 +1512,14 @@ console.log('%c[MDR Exchange Tracker] v'+VERSION+' ('+BUILD_DATE+')','color:#a78
   }
 })();
 const CHANGELOG = [
+  {
+    version:'1.9.1',
+    date:'Dec 23, 2026',
+    items:[
+      "New: Completed tab, lock-edit allowlist only — Patient ID is now editable right from a record's detail popup. Type a corrected ID and, if more than one Patient Name is already on file for that exact ID (a typo'd spelling, usually), a dropdown of the real options appears — pick one and both save together. If only one name is on file, it fills in automatically; if the ID has no history at all, just the ID itself is saved. Everyone else still sees the plain locked field, unchanged.",
+      "Correcting Patient ID here also keeps the record's Power BI ExchKey in sync (its Patient ID component updates in place) so a later Appsmith/data.csv load doesn't carry the old ID forward.",
+    ]
+  },
   {
     version:'1.9.0',
     date:'Dec 22, 2026',
@@ -5646,10 +5654,22 @@ function openCompletedDetail(id){
   const matchHtml=noMatch
     ? `<div style="color:var(--red);font-weight:700;">No Match</div><div style="font-size:10px;color:var(--text3);margin-top:2px;">${r.matchReasons.map(esc).join('<br>')}</div>`
     : matchLabelHtml(cmp);
+  // 1.9.1 — Phase 2 (Antwain, Dec 2026): "let PID be editable. If multiple names exist
+  // for the Same PID allow for drop downlist to show and user to select. This way I can
+  // work through typos until no corrections come up in a drop other than the 1 name."
+  // Lock-edit allowlist only — everyone else keeps the plain locked 🔒 display, unchanged.
+  const pidBlock = canEditLocked()
+    ? `<div class="fg" style="position:relative;">
+         <label class="flabel">Patient ID</label>
+         <input type="text" class="finput" id="cd-patientId" autocomplete="off" placeholder="e.g. 18366" value="${esc(r.patientId||'')}"
+           oninput="onCompletedPidInput('${esc(r.id)}')" onblur="onCompletedPidBlur('${esc(r.id)}')" onkeydown="if(event.key==='Enter')this.blur();event.stopPropagation();">
+         <div class="pidd-list" id="cd-patientId-dd"></div>
+       </div>`
+    : `<div class="fg"><label class="flabel">Patient ID</label><div class="flocked" ${r.patientId?`data-copy="${esc(r.patientId)}" title="Click to copy"`:''}><span>🔒</span><span>${esc(r.patientId)||'—'}</span></div></div>`;
   document.getElementById('completedDetailBody').innerHTML = `
     <div class="frow">
       <div class="fg"><label class="flabel">Patient Name</label><div class="flocked" ${r.patientName?`data-copy="${esc(displayPatientName(r.patientName))}" title="Click to copy"`:''}><span>🔒</span><span>${esc(displayPatientName(r.patientName))||'—'}</span></div></div>
-      <div class="fg"><label class="flabel">Patient ID</label><div class="flocked" ${r.patientId?`data-copy="${esc(r.patientId)}" title="Click to copy"`:''}><span>🔒</span><span>${esc(r.patientId)||'—'}</span></div></div>
+      ${pidBlock}
     </div>
     <div class="frow">
       <div class="fg"><label class="flabel">Job #</label><div class="flocked" ${r.jobNum?`data-copy="${esc(r.jobNum)}" title="Click to copy"`:''}><span>🔒</span><span>${esc(r.jobNum)||'—'}</span></div></div>
@@ -5697,6 +5717,93 @@ function deleteCompletedRecord(id){
   logAppAction('Completed Record Deleted', `${label} (Patient ID ${r.patientId||'—'})`);
   closeCompletedDetail();
   deleteRecordLocalAndSP(id);
+}
+
+// ══════════════════════════════════
+//  COMPLETED TAB — EDITABLE PATIENT ID (1.9.1, Phase 2) — Antwain: "let PID be
+//  editable. If multiple names exist for the Same PID allow for drop downlist to show
+//  and user to select. This way I can work through typos until no corrections come up
+//  in a drop other than the 1 name." Lock-edit allowlist only (the field is only ever
+//  rendered as an input for that user to begin with — see openCompletedDetail() — and
+//  applyCompletedPidChange() below checks again too, same belt-and-suspenders pattern
+//  as deleteCompletedRecord()). Reuses the v1.7.0 buildPatientLookup() (Patient ID ->
+//  Set of distinct real names already on file) rather than a separate lookup.
+// ══════════════════════════════════
+let _cdPidMatches = [];
+function onCompletedPidInput(id){
+  const dd=document.getElementById('cd-patientId-dd');
+  const el=document.getElementById('cd-patientId');
+  if(!dd||!el) return;
+  const q=normIdStr(el.value);
+  if(q.length<3){ dd.classList.remove('open'); dd.innerHTML=''; _cdPidMatches=[]; return; }
+  // Deliberately an EXACT-PID lookup, not a prefix match like the Add/Edit modal's own
+  // Patient ID typeahead — here he's already typed the corrected ID itself; what's
+  // ambiguous is which of the names already on file FOR THAT ID is the right spelling.
+  const map=_patientLookupMap||(_patientLookupMap=buildPatientLookup());
+  const names=map.get(q);
+  _cdPidMatches=names?[...names]:[];
+  if(!_cdPidMatches.length){
+    dd.innerHTML='<div class="pidd-empty">No other name on file for this exact Patient ID yet</div>';
+  } else {
+    dd.innerHTML=_cdPidMatches.map((nm,i)=>`<div class="pidd-opt" data-idx="${i}" onmousedown="pickCompletedPatientName('${esc(id)}',this)">${esc(nm)}</div>`).join('');
+  }
+  dd.classList.add('open');
+}
+function onCompletedPidBlur(id){
+  const dd=document.getElementById('cd-patientId-dd');
+  setTimeout(()=>{ if(dd) dd.classList.remove('open'); },150); // let an onmousedown pick land first
+  const el=document.getElementById('cd-patientId');
+  if(!el) return;
+  const rec=records.find(r=>r.id===id); if(!rec) return;
+  const newPid=normIdStr(el.value);
+  if(!newPid||newPid===normIdStr(rec.patientId||'')) return; // unchanged — nothing to save
+  const map=_patientLookupMap||(_patientLookupMap=buildPatientLookup());
+  const names=map.get(newPid);
+  // Exactly one name on file for this ID — apply it immediately, nothing to pick.
+  // Zero names on file — just the ID itself changes; leave Patient Name as-is.
+  // Two or more — leave Patient Name alone here; its dropdown is already showing from
+  // onCompletedPidInput() above, and picking one there applies both together.
+  applyCompletedPidChange(id, newPid, (names&&names.size===1)?[...names][0]:null);
+}
+function pickCompletedPatientName(id, el){
+  const nm=_cdPidMatches[+el.dataset.idx];
+  const pidEl=document.getElementById('cd-patientId');
+  const newPid=pidEl?normIdStr(pidEl.value):null;
+  if(nm==null||!newPid) return;
+  applyCompletedPidChange(id, newPid, nm);
+}
+// Keeps Power BI's own ExchKey identity string (format PID-PUEX-ENTRY-TRACKING) in sync
+// with a manual Patient ID correction made here — identity itself is keyed on ENTRY+PUEX
+// only (see exchKeyIdentity() in the loaders), so a stale PID half would otherwise go
+// unnoticed until Power BI's own next export happens to also catch up.
+function refreshExchKeyPid(rec, newPid){
+  if(!rec||!rec.exchKey||!newPid) return;
+  const parts=String(rec.exchKey).split('-');
+  if(parts.length!==4) return; // not a recognizable/keyed ExchKey — nothing to refresh
+  parts[0]=newPid;
+  rec.exchKey=parts.join('-');
+}
+function applyCompletedPidChange(id, newPid, newName){
+  if(!canEditLocked()){ toast('Only a user on the lock-edit allowlist can edit Patient ID here','e'); return; }
+  const rec=records.find(r=>r.id===id); if(!rec) return;
+  const oldPid=rec.patientId||'', oldName=rec.patientName||'';
+  if(LOCKABLE.includes('patientId')) applyLockOverrideIfNeeded(rec,'patientId',newPid);
+  rec.patientId=newPid;
+  const nameChanged = newName!=null && newName!==oldName;
+  if(nameChanged){
+    if(LOCKABLE.includes('patientName')) applyLockOverrideIfNeeded(rec,'patientName',newName);
+    rec.patientName=newName;
+  }
+  refreshExchKeyPid(rec,newPid);
+  rec.dateTimeUpdated=new Date().toISOString();
+  saveRecs(rec);
+  refreshRowStatus(rec);
+  logAppAction('Completed Patient ID Corrected', `Job #${rec.jobNum||'—'}: Patient ID ${oldPid||'—'} → ${newPid}${nameChanged?`, Patient Name → ${displayPatientName(newName)}`:''}`);
+  _patientLookupMap=null; // he's "working through typos" one record after another — the
+                           // lookup map must reflect THIS edit immediately for the next one
+  renderTable();
+  renderStats();
+  openCompletedDetail(id); // refresh this popup's own display (Patient Name, etc.)
 }
 
 function renderRow(r,rowNum){
